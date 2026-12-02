@@ -54,6 +54,9 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/management_auth001_test_ci
       DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/management_auth001_test_ci
       AUTH_COOKIE_SECURE: "false"
+      # The auth suite exercises the email-verification flow (tokens are captured by a monkeypatch).
+      # With "auto" and no SMTP in CI, verification would be silently skipped.
+      AUTH_REQUIRE_EMAIL_VERIFICATION: "true"
     steps:
       - uses: actions/checkout@v4
 

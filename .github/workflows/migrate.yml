@@ -1,12 +1,9 @@
 name: Migrate production database
 
+# Production migrations run only after CI passes: ci.yml calls this workflow on pushes
+# to main that touch migrations/models. Use workflow_dispatch for a manual run.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "backend/alembic/**"
-      - "backend/app/models/**"
-      - ".github/workflows/migrate.yml"
+  workflow_call:
   workflow_dispatch:
 
 concurrency:

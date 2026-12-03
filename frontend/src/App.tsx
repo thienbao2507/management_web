@@ -18,6 +18,7 @@ import { CreateWorkspaceModal } from "@/components/workspace/CreateWorkspaceModa
 import { ResourcePage } from "@/components/resources/ResourcePage"
 import { WhiteboardPage } from "@/components/whiteboard/WhiteboardPage"
 import { AdminUsersPage } from "@/components/admin/AdminUsersPage"
+import { ResearchPage } from "@/components/research/ResearchPage"
 import { FeedbackThankYou } from "@/components/feedback/FeedbackThankYou"
 import { AppBackground } from "@/components/background/AppBackground"
 import { BackgroundDialog } from "@/components/background/BackgroundDialog"
@@ -30,7 +31,7 @@ const SPRINT_STATUS_LABELS: Record<string, string> = { planned: "Dự kiến", a
 const viewPaths: Record<SecondaryNavKey, string> = {
   dashboard: "/dashboard", roadmap: "/roadmap", active_sprint: "/active-sprint",
   resources: "/resources", whiteboard: "/whiteboard", issues: "/issues", releases: "/releases",
-  team: "/team", settings: "/settings", admin: "/admin",
+  team: "/team", settings: "/settings", admin: "/admin", research: "/research",
 }
 
 function readView(): SecondaryNavKey {
@@ -47,12 +48,13 @@ export function AppContent() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   // Navigation states
   const [activeSecondaryNav, setActiveSecondaryNav] = useState<SecondaryNavKey>(readView)
-  const renderedSecondaryNav: SecondaryNavKey = activeSecondaryNav === "admin" && currentUser?.role !== "admin"
+  const renderedSecondaryNav: SecondaryNavKey = (activeSecondaryNav === "admin" || activeSecondaryNav === "research") && currentUser?.role !== "admin"
     ? "active_sprint"
     : activeSecondaryNav
   const isResourcesView = renderedSecondaryNav === "resources"
   const isWhiteboardView = renderedSecondaryNav === "whiteboard"
   const isAdminView = renderedSecondaryNav === "admin" && currentUser?.role === "admin"
+  const isResearchView = renderedSecondaryNav === "research" && currentUser?.role === "admin"
   const [resourceSearch, setResourceSearch] = useState("")
   const [resourceAddRequest, setResourceAddRequest] = useState(0)
 
@@ -420,6 +422,8 @@ export function AppContent() {
             </div>
           ) : isAdminView ? (
             <AdminUsersPage currentUserId={currentUser.id} />
+          ) : isResearchView ? (
+            <ResearchPage />
           ) : workspaceLoading && !sharedMode ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin text-primary" /><span>Đang tải Workspace cá nhân...</span></div>
           ) : workspaceError && !sharedMode ? (
@@ -522,7 +526,7 @@ export function AppContent() {
       </div>
 
       {/* 4. Right Sidebar (Desktop & Tablet) */}
-      {!isResourcesView && !isWhiteboardView && !isAdminView && <RightSidebar
+      {!isResourcesView && !isWhiteboardView && !isAdminView && !isResearchView && <RightSidebar
         tasks={tasks}
         loading={isLoadingProjects || isLoadingTasks}
         error={apiError || workspace.tasksError}

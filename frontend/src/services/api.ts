@@ -262,6 +262,109 @@ export interface ResourceListParams {
   page_size?: number
 }
 
+export type ResearchVenueType = "CONFERENCE" | "JOURNAL" | "PREPRINT" | "OTHER"
+export type ResearchIndexing = "SCOPUS" | "WOS" | "NONE" | "UNKNOWN"
+export type ResearchReadingStatus = "TO_READ" | "PASS_1" | "PASS_2" | "PASS_3" | "DONE"
+export type ResearchNoteStatus = "AI_DRAFT" | "VERIFIED" | "MANUAL"
+export type ResearchIdeaStatus = "NEW" | "EXPLORING" | "CHOSEN" | "DROPPED"
+export type ResearchImportFormat = "auto" | "json" | "bibtex" | "csl"
+export type ResearchDuplicateMode = "skip" | "fill_empty" | "overwrite"
+
+export interface ResearchPaper {
+  id: string
+  title: string
+  authors: string[]
+  year: number | null
+  venue: string | null
+  venue_type: ResearchVenueType | null
+  abstract: string | null
+  indexing: ResearchIndexing
+  quartile: "Q1" | "Q2" | "Q3" | "Q4" | null
+  doi: string | null
+  url: string | null
+  arxiv_id: string | null
+  pdf_url: string | null
+  code_url: string | null
+  tags: string[]
+  reading_status: ResearchReadingStatus
+  priority: 1 | 2 | 3
+  relevance: number | null
+  problem: string | null
+  method: string | null
+  dataset: string | null
+  results: string | null
+  limitations: string | null
+  future_work: string | null
+  my_ideas: string | null
+  notes: string | null
+  note_status: ResearchNoteStatus
+  uncertain_fields: string[]
+  source: "AI_JSON" | "ZOTERO" | "MANUAL"
+  zotero_key: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ResearchPaperInput = Omit<ResearchPaper, "id" | "note_status" | "uncertain_fields" | "source" | "created_at" | "updated_at">
+
+export interface ResearchPaperFilters {
+  q?: string
+  tag?: string
+  reading_status?: ResearchReadingStatus | ""
+  note_status?: ResearchNoteStatus | ""
+  venue_type?: ResearchVenueType | ""
+  indexing?: ResearchIndexing | ""
+  year?: number | ""
+  sort?: "year" | "priority" | "relevance" | "updated_at"
+  order?: "asc" | "desc"
+}
+
+export interface ResearchPreviewRow {
+  index: number
+  paper: (ResearchPaperInput & { uncertain_fields?: string[] }) | null
+  errors: { field: string; message: string }[]
+  warnings: string[]
+  note_status: ResearchNoteStatus
+  duplicate: {
+    kind: "doi" | "title" | "batch"
+    paper_id: string | null
+    title: string
+    note_status: ResearchNoteStatus | null
+  } | null
+}
+
+export interface ResearchPreviewResult {
+  rows: ResearchPreviewRow[]
+  total: number
+  valid: number
+}
+
+export interface ResearchImportResult {
+  created: number
+  updated: number
+  skipped: number
+  errors: { index: number; message: string }[]
+}
+
+export interface ResearchIdea {
+  id: string
+  title: string
+  description: string | null
+  status: ResearchIdeaStatus
+  paper_ids: string[]
+  source_field: "limitations" | "future_work" | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ResearchIdeaPayload {
+  title: string
+  description: string | null
+  status: ResearchIdeaStatus
+  paper_ids: string[]
+  source_field: "limitations" | "future_work" | null
+}
+
 const API_BASE = "/api/v1"
 
 function cookieValue(name: string): string | null {
@@ -270,7 +373,7 @@ function cookieValue(name: string): string | null {
   return entry ? decodeURIComponent(entry.slice(prefix.length)) : null
 }
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+async function request<T>(url: string, options?: RequestInit, responseType: "json" | "text" = "json"): Promise<T> {
   const method = (options?.method || "GET").toUpperCase()
   const csrfToken = !["GET", "HEAD", "OPTIONS"].includes(method) ? cookieValue("mw_csrf") : null
   const res = await fetch(`${API_BASE}${url}`, {
@@ -310,7 +413,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   }
 
   if (res.status === 204) return undefined as T
-  return res.json()
+  return (responseType === "text" ? res.text() : res.json()) as Promise<T>
 }
 
 export const api = {
@@ -369,7 +472,8 @@ export const api = {
     if (params.q) query.set("q", params.q)
     if (params.page !== undefined) query.set("page", String(params.page))
     if (params.page_size !== undefined) query.set("page_size", String(params.page_size))
-    const suffix = query.size ? `?${query.toString()}` : ""
+    const queryString = query.toString()
+    const suffix = queryString ? `?${queryString}` : ""
     return request(`/admin/feedback${suffix}`, { signal })
   },
   getAdminFeedback(id: string, signal?: AbortSignal): Promise<AdminFeedbackDetail> {
@@ -613,6 +717,80 @@ export const api = {
       `/resources/${encodeURIComponent(id)}`,
       { method: "DELETE" }
     )
+  },
+
+  // Research Hub
+  async getResearchPapers(params: ResearchPaperFilters = {}, signal?: AbortSignal): Promise<ResearchPaper[]> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== "" && value != null) query.set(key, String(value))
+    }
+    const suffix = query.size ? `?${query.toString()}` : ""
+    return request<ResearchPaper[]>(`/research/papers${suffix}`, { signal })
+  },
+
+  async createResearchPaper(payload: ResearchPaperInput): Promise<ResearchPaper> {
+    return request<ResearchPaper>("/research/papers", { method: "POST", body: JSON.stringify(payload) })
+  },
+
+  async getResearchPaper(id: string): Promise<ResearchPaper> {
+    return request<ResearchPaper>(`/research/papers/${encodeURIComponent(id)}`)
+  },
+
+  async updateResearchPaper(id: string, payload: Partial<ResearchPaperInput>): Promise<ResearchPaper> {
+    return request<ResearchPaper>(`/research/papers/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteResearchPaper(id: string): Promise<void> {
+    return request<void>(`/research/papers/${encodeURIComponent(id)}`, { method: "DELETE" })
+  },
+
+  async verifyResearchPaper(id: string): Promise<ResearchPaper> {
+    return request<ResearchPaper>(`/research/papers/${encodeURIComponent(id)}/verify`, { method: "POST" })
+  },
+
+  async previewResearchImport(format: ResearchImportFormat, content: string): Promise<ResearchPreviewResult> {
+    return request<ResearchPreviewResult>("/research/import/preview", {
+      method: "POST",
+      body: JSON.stringify({ format, content }),
+    })
+  },
+
+  async commitResearchImport(payload: {
+    format: ResearchImportFormat
+    content: string
+    rows: { index: number; include: boolean; duplicate_mode: ResearchDuplicateMode; overwrite_verified_notes: boolean }[]
+  }): Promise<ResearchImportResult> {
+    return request<ResearchImportResult>("/research/import/commit", { method: "POST", body: JSON.stringify(payload) })
+  },
+
+  async exportResearchPapers(paperIds: string[], format: "bibtex" | "json"): Promise<string> {
+    return request<string>("/research/export", {
+      method: "POST",
+      body: JSON.stringify({ paper_ids: paperIds, format }),
+    }, "text")
+  },
+
+  async getResearchIdeas(signal?: AbortSignal): Promise<ResearchIdea[]> {
+    return request<ResearchIdea[]>("/research/ideas", { signal })
+  },
+
+  async createResearchIdea(payload: ResearchIdeaPayload): Promise<ResearchIdea> {
+    return request<ResearchIdea>("/research/ideas", { method: "POST", body: JSON.stringify(payload) })
+  },
+
+  async updateResearchIdea(id: string, payload: Partial<ResearchIdeaPayload>): Promise<ResearchIdea> {
+    return request<ResearchIdea>(`/research/ideas/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteResearchIdea(id: string): Promise<void> {
+    return request<void>(`/research/ideas/${encodeURIComponent(id)}`, { method: "DELETE" })
   },
 
   // Whiteboards

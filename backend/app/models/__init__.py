@@ -12,6 +12,7 @@ from app.models.user_background import UserBackground
 from app.models.project_membership import ProjectMembership
 from app.models.workspace import Workspace
 from app.models.auth import AuthAccount, AuthSession, AuthEmailVerification, AuthRateLimit
+from app.models.research import ResearchIdea, ResearchIdeaPaper, ResearchPaper
 
 __all__ = [
     "Base",
@@ -32,4 +33,7 @@ __all__ = [
     "AuthSession",
     "AuthEmailVerification",
     "AuthRateLimit",
+    "ResearchPaper",
+    "ResearchIdea",
+    "ResearchIdeaPaper",
 ]

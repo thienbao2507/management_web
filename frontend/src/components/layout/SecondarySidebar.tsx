@@ -18,6 +18,7 @@ import {
   ChevronsUpDown,
   Shield,
   PenTool,
+  FlaskConical,
 } from "lucide-react"
 import { UserAvatar } from "@/components/ui/UserAvatar"
 import { useUsers } from "@/context/UserContext"
@@ -51,9 +52,10 @@ export type SecondaryNavKey =
   | "team"
   | "settings"
   | "admin"
+  | "research"
 
 // Tạm ẩn các view chưa hoàn thiện; chỉ hiện các tính năng đang dùng thật.
-export const VISIBLE_NAV_KEYS: SecondaryNavKey[] = ["active_sprint", "resources", "whiteboard"]
+export const VISIBLE_NAV_KEYS: SecondaryNavKey[] = ["active_sprint", "resources", "whiteboard", "research"]
 
 interface SecondarySidebarProps {
   currentWorkspace: ApiWorkspace | null
@@ -113,10 +115,11 @@ export const SecondarySidebar: React.FC<SecondarySidebarProps> = ({
     { key: "issues" as SecondaryNavKey, label: "Công việc", icon: AlertCircle, count: String(tasksCount) },
     { key: "resources" as SecondaryNavKey, label: "Resources", icon: LibraryBig },
     { key: "whiteboard" as SecondaryNavKey, label: "Whiteboard", icon: PenTool },
+    { key: "research" as SecondaryNavKey, label: "Research", icon: FlaskConical },
     { key: "releases" as SecondaryNavKey, label: "Phát hành", icon: Package },
     { key: "team" as SecondaryNavKey, label: "Thành viên", icon: Users, count: membersCount == null ? "—" : String(membersCount) },
     { key: "settings" as SecondaryNavKey, label: "Cài đặt", icon: Settings },
-  ].filter((item) => VISIBLE_NAV_KEYS.includes(item.key))
+  ].filter((item) => VISIBLE_NAV_KEYS.includes(item.key) && (item.key !== "research" || currentUser?.role === "admin"))
 
   return (
     <aside

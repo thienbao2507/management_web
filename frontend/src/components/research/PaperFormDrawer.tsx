@@ -15,16 +15,20 @@ import { MarkdownView } from "./MarkdownView"
 import {
   INDEXING_LABELS,
   NOTE_FIELDS,
+  READING_PHASE_LABELS,
   READING_STATUS_LABELS,
   VENUE_TYPE_LABELS,
   type ResearchNoteField,
 } from "./researchLabels"
 
-type PaperDraft = Omit<ResearchPaperInput, "authors" | "tags" | "year" | "relevance"> & {
+type PaperDraft = Omit<ResearchPaperInput, "authors" | "tags" | "year" | "relevance" | "reading_order" | "estimated_minutes" | "depends_on"> & {
   authors: string
   tags: string
   year: string
   relevance: string
+  reading_order: string
+  estimated_minutes: string
+  depends_on: string
 }
 
 const emptyDraft: PaperDraft = {
@@ -32,6 +36,8 @@ const emptyDraft: PaperDraft = {
   quartile: null, doi: "", url: "", arxiv_id: "", pdf_url: "", code_url: "", tags: "",
   reading_status: "TO_READ", priority: 2, relevance: "", problem: "", method: "", dataset: "",
   results: "", limitations: "", future_work: "", my_ideas: "", notes: "", zotero_key: "",
+  reading_order: "", reading_phase: null, target_pass: null, estimated_minutes: "", read_for: "",
+  reading_reason: "", depends_on: "",
 }
 
 function toDraft(paper?: ResearchPaper | null): PaperDraft {
@@ -52,6 +58,13 @@ function toDraft(paper?: ResearchPaper | null): PaperDraft {
     code_url: paper.code_url || "",
     tags: paper.tags.join(", "),
     reading_status: paper.reading_status,
+    reading_order: paper.reading_order == null ? "" : String(paper.reading_order),
+    reading_phase: paper.reading_phase,
+    target_pass: paper.target_pass,
+    estimated_minutes: paper.estimated_minutes == null ? "" : String(paper.estimated_minutes),
+    read_for: paper.read_for || "",
+    reading_reason: paper.reading_reason || "",
+    depends_on: paper.depends_on.join("\n"),
     priority: paper.priority,
     relevance: paper.relevance == null ? "" : String(paper.relevance),
     problem: paper.problem || "",
@@ -133,6 +146,9 @@ export function PaperFormDrawer({
       tags: splitList(draft.tags),
       year: draft.year ? Number(draft.year) : null,
       relevance: draft.relevance ? Number(draft.relevance) : null,
+      reading_order: draft.reading_order ? Number(draft.reading_order) : null,
+      estimated_minutes: draft.estimated_minutes ? Number(draft.estimated_minutes) : null,
+      depends_on: draft.depends_on.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
     }
     try {
       const saved = paper ? await api.updateResearchPaper(paper.id, payload) : await api.createResearchPaper(payload)
@@ -211,6 +227,18 @@ export function PaperFormDrawer({
               <Field label="DOI" uncertain={uncertain("doi")}><input value={draft.doi || ""} onChange={(event) => set("doi", event.target.value)} className={controlClass} /></Field>
               <Field label="Citation key"><input value={draft.zotero_key || ""} onChange={(event) => set("zotero_key", event.target.value)} className={controlClass} /></Field>
               {[(["url", "URL"]), (["arxiv_id", "arXiv ID"]), (["pdf_url", "PDF URL"]), (["code_url", "Code URL"])] .map(([key, label]) => <Field key={key} label={label} uncertain={uncertain(key)}><input value={(draft[key as keyof PaperDraft] as string | null) || ""} onChange={(event) => set(key as keyof PaperDraft, event.target.value as never)} className={controlClass} /></Field>)}
+            </div>
+            <div className="space-y-3 border-t border-border pt-4">
+              <h3 className="text-sm font-bold">Kế hoạch đọc</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Thứ tự"><input type="number" min="1" max="10000" value={draft.reading_order} onChange={(event) => set("reading_order", event.target.value)} className={controlClass} /></Field>
+                <Field label="Giai đoạn"><select value={draft.reading_phase || ""} onChange={(event) => set("reading_phase", event.target.value || null)} className={controlClass}><option value="">—</option>{draft.reading_phase && !READING_PHASE_LABELS[draft.reading_phase] && <option value={draft.reading_phase}>{draft.reading_phase}</option>}{Object.entries(READING_PHASE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+                <Field label="Mục tiêu"><select value={draft.target_pass || ""} onChange={(event) => set("target_pass", (event.target.value || null) as PaperDraft["target_pass"])} className={controlClass}><option value="">—</option>{(["PASS_1", "PASS_2", "PASS_3", "DONE"] as const).map((value) => <option key={value} value={value}>{READING_STATUS_LABELS[value]}</option>)}</select></Field>
+                <Field label="Thời gian (phút)"><input type="number" min="1" max="1440" value={draft.estimated_minutes} onChange={(event) => set("estimated_minutes", event.target.value)} className={controlClass} /></Field>
+                <Field label="Đọc để"><input value={draft.read_for || ""} onChange={(event) => set("read_for", event.target.value)} className={controlClass} /></Field>
+              </div>
+              <Field label="Lý do"><textarea rows={3} value={draft.reading_reason || ""} onChange={(event) => set("reading_reason", event.target.value)} className={controlClass} /></Field>
+              <Field label="Đọc sau các bài (mỗi dòng một tiêu đề)"><textarea rows={4} value={draft.depends_on} onChange={(event) => set("depends_on", event.target.value)} className={controlClass} /></Field>
             </div>
             <Field label="Tóm tắt" uncertain={uncertain("abstract")}><textarea rows={5} value={draft.abstract || ""} onChange={(event) => set("abstract", event.target.value)} className={controlClass} /></Field>
             <div className="space-y-4 border-t border-border pt-4">

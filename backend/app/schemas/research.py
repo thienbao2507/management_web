@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -14,6 +14,18 @@ IdeaStatus = Literal["NEW", "EXPLORING", "CHOSEN", "DROPPED"]
 SourceField = Literal["limitations", "future_work"]
 ImportFormat = Literal["auto", "json", "bibtex", "csl"]
 DuplicateMode = Literal["skip", "fill_empty", "overwrite"]
+TargetPass = Literal["PASS_1", "PASS_2", "PASS_3", "DONE"]
+DependsOnItem = Annotated[str, Field(max_length=500)]
+
+
+class PaperReadingPlan(BaseModel):
+    reading_order: int | None = Field(default=None, ge=1, le=10000)
+    reading_phase: str | None = Field(default=None, max_length=32, pattern=r"^[A-Z0-9_]+$")
+    target_pass: TargetPass | None = None
+    estimated_minutes: int | None = Field(default=None, ge=1, le=1440)
+    read_for: str | None = None
+    reading_reason: str | None = None
+    depends_on: list[DependsOnItem] = Field(default_factory=list, max_length=20)
 
 
 class PaperData(BaseModel):
@@ -63,7 +75,7 @@ class PaperData(BaseModel):
         return list(dict.fromkeys(item.strip() for item in value if isinstance(item, str) and item.strip()))
 
 
-class PaperCreate(PaperData):
+class PaperCreate(PaperData, PaperReadingPlan):
     pass
 
 
@@ -94,6 +106,13 @@ class PaperUpdate(BaseModel):
     code_url: str | None = None
     tags: list[str] | None = None
     reading_status: ReadingStatus | None = None
+    reading_order: int | None = Field(default=None, ge=1, le=10000)
+    reading_phase: str | None = Field(default=None, max_length=32, pattern=r"^[A-Z0-9_]+$")
+    target_pass: TargetPass | None = None
+    estimated_minutes: int | None = Field(default=None, ge=1, le=1440)
+    read_for: str | None = None
+    reading_reason: str | None = None
+    depends_on: list[DependsOnItem] | None = Field(default=None, max_length=20)
     priority: int | None = Field(default=None, ge=1, le=3)
     relevance: int | None = Field(default=None, ge=1, le=5)
     problem: str | None = None
@@ -114,7 +133,7 @@ class PaperUpdate(BaseModel):
             raise ValueError("must not be empty")
         return value.strip()
 
-    @field_validator("authors", "tags", "uncertain_fields", mode="before")
+    @field_validator("authors", "tags", "uncertain_fields", "depends_on", mode="before")
     @classmethod
     def clean_string_lists(cls, value):
         if value is None:
@@ -129,7 +148,7 @@ class PaperUpdate(BaseModel):
         return value
 
 
-class PaperResponse(PaperData):
+class PaperResponse(PaperData, PaperReadingPlan):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
@@ -196,6 +215,75 @@ class ImportCommitError(BaseModel):
 class ImportCommitResponse(BaseModel):
     created: int
     updated: int
+    skipped: int
+    errors: list[ImportCommitError]
+
+
+class ReadingPlanItem(PaperReadingPlan):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1)
+    doi: str | None = Field(default=None, max_length=255)
+    arxiv_id: str | None = Field(default=None, max_length=64)
+    url: str | None = None
+    priority: int | None = Field(default=None, ge=1, le=3)
+    relevance: int | None = Field(default=None, ge=1, le=5)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def validate_title(cls, value):
+        return PaperData.validate_title(value)
+
+
+class ReadingPlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str
+
+
+class ReadingPlanMatch(BaseModel):
+    paper_id: str
+    title: str
+    kind: Literal["doi", "arxiv", "title"]
+
+
+class ReadingPlanCurrent(BaseModel):
+    priority: int
+    relevance: int | None
+    reading_order: int | None
+    reading_phase: str | None
+
+
+class ReadingPlanPreviewRow(BaseModel):
+    index: int
+    item: ReadingPlanItem | None
+    action: Literal["update", "create", "error"]
+    match: ReadingPlanMatch | None = None
+    current: ReadingPlanCurrent | None = None
+    errors: list[ImportFieldError] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ReadingPlanPreviewResponse(BaseModel):
+    rows: list[ReadingPlanPreviewRow]
+    total: int
+    valid: int
+
+
+class ReadingPlanCommitRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    index: int = Field(ge=0)
+    include: bool
+
+
+class ReadingPlanCommitRequest(ReadingPlanRequest):
+    rows: list[ReadingPlanCommitRow] = Field(max_length=200)
+
+
+class ReadingPlanCommitResponse(BaseModel):
+    updated: int
+    created: int
     skipped: int
     errors: list[ImportCommitError]
 

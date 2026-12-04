@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +13,11 @@ from app.core.research_import import (
     parse_bibtex,
     parse_csl_json,
     parse_import_rows,
+)
+from app.core.research_reading_plan import (
+    match_reading_plan_item,
+    normalize_arxiv,
+    parse_reading_plan_rows,
 )
 
 
@@ -43,6 +49,63 @@ def test_json_rows_report_unknown_fields_and_keep_valid_rows():
 def test_import_rejects_more_than_200_papers():
     with pytest.raises(ValueError, match="Maximum 200"):
         parse_import_rows(json.dumps([{"title": str(index)} for index in range(201)]))
+
+
+def test_reading_plan_maps_all_fields_from_fenced_json():
+    rows = parse_reading_plan_rows(
+        """```json
+        {"schemaVersion":"1.0-reading-plan","papers":[{
+          "title":"Paper","doi":"10.1/paper","arxivId":"2106.09685v2","url":"https://example.test",
+          "order":1,"phase":"WEEK_1","targetPass":"PASS_2","estimatedMinutes":45,
+          "readFor":"Method","reason":"Core paper","dependsOn":["Earlier"],"priority":1,"relevance":5
+        }]}
+        ```"""
+    )
+    item = rows[0]["item"]
+    assert set(item) == {
+        "title", "doi", "arxiv_id", "url", "reading_order", "reading_phase",
+        "target_pass", "estimated_minutes", "read_for", "reading_reason",
+        "depends_on", "priority", "relevance",
+    }
+    assert item["reading_order"] == 1
+    assert item["reading_reason"] == "Core paper"
+
+
+def test_reading_plan_file_and_row_errors_warnings_and_duplicates():
+    with pytest.raises(ValueError, match="schemaVersion"):
+        parse_reading_plan_rows('{"schemaVersion":"2.0","papers":[]}')
+    rows = parse_reading_plan_rows(
+        json.dumps(
+            [
+                {"title": "", "unknown": True},
+                {"title": "First", "arxivId": "arXiv:2106.09685v2"},
+                {"title": "Other", "arxivId": "https://arxiv.org/abs/2106.09685"},
+                {"title": "First"},
+            ]
+        )
+    )
+    assert rows[0]["item"] is None and rows[0]["action"] == "error"
+    assert rows[0]["warnings"] == ["Unknown field ignored: unknown"]
+    assert rows[1]["action"] == "create"
+    assert rows[2]["errors"][0]["message"] == "Trùng với dòng #2"
+    assert rows[3]["errors"][0]["message"] == "Trùng với dòng #2"
+    assert normalize_arxiv("arXiv:2106.09685v2") == "2106.09685"
+    assert normalize_arxiv("https://arxiv.org/pdf/2106.09685.pdf") == "2106.09685"
+
+
+def test_reading_plan_matching_order_and_regular_import_guard():
+    papers = [
+        {"id": "doi", "title": "Different", "doi": "10.1/X"},
+        SimpleNamespace(id="arxiv", title="Arxiv", arxiv_id="2106.09685v4"),
+        SimpleNamespace(id="title", title="Cà phê", title_normalized="caphe"),
+    ]
+    assert match_reading_plan_item({"title": "X", "doi": "doi:10.1/x"}, papers)[1] == "doi"
+    assert match_reading_plan_item(
+        {"title": "X", "arxiv_id": "https://arxiv.org/abs/2106.09685"}, papers
+    )[1] == "arxiv"
+    assert match_reading_plan_item({"title": "Ca-phe"}, papers)[1] == "title"
+    with pytest.raises(ValueError, match="Đây là kế hoạch đọc"):
+        parse_import_rows('{"schemaVersion":"1.0-reading-plan","papers":[]}')
 
 
 def test_normalization_and_batch_duplicates():

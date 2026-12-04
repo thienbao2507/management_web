@@ -18,6 +18,7 @@ from app.core.research_import import (
     normalize_title,
     parse_import_rows,
 )
+from app.core.research_reading_plan import match_reading_plan_item, parse_reading_plan_rows
 from app.models.research import ResearchIdea, ResearchIdeaPaper, ResearchPaper
 from app.schemas.research import (
     ExportRequest,
@@ -31,6 +32,10 @@ from app.schemas.research import (
     PaperCreate,
     PaperResponse,
     PaperUpdate,
+    ReadingPlanCommitRequest,
+    ReadingPlanCommitResponse,
+    ReadingPlanPreviewResponse,
+    ReadingPlanRequest,
 )
 
 
@@ -62,6 +67,15 @@ IMPORT_FIELDS = (
     *NOTE_FIELDS,
     "uncertain_fields",
     "zotero_key",
+)
+READING_PLAN_FIELDS = (
+    "reading_order",
+    "reading_phase",
+    "target_pass",
+    "estimated_minutes",
+    "read_for",
+    "reading_reason",
+    "depends_on",
 )
 
 
@@ -117,7 +131,7 @@ def _paper_mapping(paper: ResearchPaper) -> dict:
 
 
 def _apply_paper_values(paper: ResearchPaper, values: dict) -> None:
-    for field in (*IMPORT_FIELDS, "note_status", "source"):
+    for field in (*IMPORT_FIELDS, *READING_PLAN_FIELDS, "note_status", "source"):
         if field in values:
             setattr(paper, field, values[field])
     paper.doi_normalized = normalize_doi(paper.doi)
@@ -157,11 +171,12 @@ def list_papers(
     q: str | None = None,
     tag: str | None = None,
     reading_status: str | None = None,
+    reading_phase: str | None = None,
     note_status: str | None = None,
     venue_type: str | None = None,
     indexing: str | None = None,
     year: int | None = None,
-    sort: Literal["year", "priority", "relevance", "updated_at"] = "updated_at",
+    sort: Literal["year", "priority", "relevance", "reading_order", "updated_at"] = "updated_at",
     order: Literal["asc", "desc"] = "desc",
     db: Session = Depends(get_db),
 ):
@@ -187,6 +202,7 @@ def list_papers(
         query = query.filter(ResearchPaper.tags.any(tag))
     for column, value in (
         (ResearchPaper.reading_status, reading_status),
+        (ResearchPaper.reading_phase, reading_phase),
         (ResearchPaper.note_status, note_status),
         (ResearchPaper.venue_type, venue_type),
         (ResearchPaper.indexing, indexing),
@@ -244,7 +260,7 @@ def update_paper(
     owner_user_id = _owner_id(request)
     paper = _get_paper(db, owner_user_id, paper_id)
     changes = payload.model_dump(exclude_unset=True)
-    for field in ("authors", "tags", "uncertain_fields"):
+    for field in ("authors", "tags", "uncertain_fields", "depends_on"):
         if field in changes and changes[field] is None:
             changes[field] = []
     candidate = {**_paper_mapping(paper), **changes}
@@ -391,6 +407,124 @@ def commit_import(
         db.rollback()
         raise
     return {"created": created, "updated": updated, "skipped": skipped, "errors": errors}
+
+
+def _reading_plan_rows(
+    content: str,
+    owner_user_id: str,
+    db: Session,
+) -> list[dict]:
+    try:
+        rows = parse_reading_plan_rows(content)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    papers = _paper_query(db, owner_user_id).all()
+    matched_papers: dict[str, int] = {}
+    for row in rows:
+        if not row["item"] or row["errors"]:
+            continue
+        paper, kind = match_reading_plan_item(row["item"], papers)
+        if not paper:
+            continue
+        row["action"] = "update"
+        row["match"] = {"paper_id": paper.id, "title": paper.title, "kind": kind}
+        row["current"] = {
+            "priority": paper.priority,
+            "relevance": paper.relevance,
+            "reading_order": paper.reading_order,
+            "reading_phase": paper.reading_phase,
+        }
+        row["_paper"] = paper
+        if paper.id in matched_papers:
+            row["action"] = "error"
+            row["errors"].append(
+                {
+                    "field": "item",
+                    "message": f"Trùng với dòng #{matched_papers[paper.id] + 1}",
+                }
+            )
+        else:
+            matched_papers[paper.id] = row["index"]
+    return rows
+
+
+@router.post("/reading-plan/preview", response_model=ReadingPlanPreviewResponse)
+def preview_reading_plan(
+    payload: ReadingPlanRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    rows = _reading_plan_rows(payload.content, _owner_id(request), db)
+    return {
+        "rows": rows,
+        "total": len(rows),
+        "valid": sum(row["action"] != "error" for row in rows),
+    }
+
+
+@router.post("/reading-plan/commit", response_model=ReadingPlanCommitResponse)
+def commit_reading_plan(
+    payload: ReadingPlanCommitRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    owner_user_id = _owner_id(request)
+    rows = _reading_plan_rows(payload.content, owner_user_id, db)
+    selections = {selection.index: selection for selection in payload.rows}
+    parsed_indexes = {row["index"] for row in rows}
+    errors = [
+        {"index": index, "message": f"Dòng #{index + 1}: không tồn tại"}
+        for index in sorted(set(selections) - parsed_indexes)
+    ]
+    updated = created = skipped = 0
+    try:
+        for row in rows:
+            index = row["index"]
+            if row["errors"]:
+                message = "; ".join(
+                    f"{error['field']}: {error['message']}" for error in row["errors"]
+                )
+                errors.append({"index": index, "message": f"Dòng #{index + 1}: {message}"})
+                continue
+            selection = selections.get(index)
+            if not selection:
+                errors.append({"index": index, "message": f"Dòng #{index + 1}: không có trong rows"})
+                continue
+            if not selection.include:
+                skipped += 1
+                continue
+            item = row["item"]
+            paper = row.get("_paper")
+            if paper:
+                for field in READING_PLAN_FIELDS:
+                    setattr(paper, field, item[field])
+                if item["priority"] is not None:
+                    paper.priority = item["priority"]
+                if item["relevance"] is not None:
+                    paper.relevance = item["relevance"]
+                updated += 1
+                continue
+            paper = ResearchPaper(
+                owner_user_id=owner_user_id,
+                title=item["title"],
+                doi=item["doi"],
+                doi_normalized=normalize_doi(item["doi"]),
+                arxiv_id=item["arxiv_id"],
+                url=item["url"],
+                title_normalized=normalize_title(item["title"]),
+                priority=item["priority"] if item["priority"] is not None else 2,
+                relevance=item["relevance"],
+                note_status="MANUAL",
+                source="MANUAL",
+                **{field: item[field] for field in READING_PLAN_FIELDS},
+            )
+            db.add(paper)
+            created += 1
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+    return {"updated": updated, "created": created, "skipped": skipped, "errors": errors}
 
 
 @router.post(

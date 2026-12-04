@@ -43,9 +43,14 @@ def extract_json_text(content: str) -> str:
 
 def _load_json(content: str) -> Any:
     try:
-        return json.loads(extract_json_text(content))
+        value = json.loads(extract_json_text(content))
     except (TypeError, json.JSONDecodeError) as error:
         raise ValueError(f"Invalid JSON: {error.msg if isinstance(error, json.JSONDecodeError) else error}") from error
+    if isinstance(value, dict) and str(value.get("schemaVersion", "")).startswith(
+        "1.0-reading-plan"
+    ):
+        raise ValueError("Đây là kế hoạch đọc — hãy dùng tab Kế hoạch đọc")
+    return value
 
 
 def _limit_papers(papers: list[Any]) -> list[Any]:

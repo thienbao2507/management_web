@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 
@@ -123,6 +124,8 @@ def test_non_admin_is_forbidden_on_every_research_endpoint(client):
         ("post", "/api/v1/research/papers/missing/verify", None),
         ("post", "/api/v1/research/import/preview", {"format": "json", "content": "[]"}),
         ("post", "/api/v1/research/import/commit", {"format": "json", "content": "[]", "rows": []}),
+        ("post", "/api/v1/research/reading-plan/preview", {"content": "[]"}),
+        ("post", "/api/v1/research/reading-plan/commit", {"content": "[]", "rows": []}),
         ("post", "/api/v1/research/export", {"paper_ids": ["missing"], "format": "json"}),
         ("get", "/api/v1/research/ideas", None),
         ("post", "/api/v1/research/ideas", {"title": "Idea", "paper_ids": []}),
@@ -242,3 +245,109 @@ def test_admin_research_workflow_and_owner_isolation(client):
 
     deleted = client.delete(f"/api/v1/research/ideas/{idea_id}", headers=headers_a)
     assert deleted.status_code == 204
+
+
+def test_admin_reading_plan_workflow_and_owner_isolation(client):
+    suffix = uuid.uuid4().hex
+    admin_a = register_verify_login(client, f"reading-a-{suffix}@example.com", "127.8.2.1")
+    make_admin(admin_a["id"])
+    headers_a = csrf(client, "127.8.2.2")
+
+    paper_a = client.post(
+        "/api/v1/research/papers",
+        json={"title": "Paper A", "doi": "10.1000/A", "notes": "Keep this note"},
+        headers=headers_a,
+    )
+    paper_c = client.post(
+        "/api/v1/research/papers",
+        json={"title": "Paper C", "arxiv_id": "arXiv:2106.09685v2"},
+        headers=headers_a,
+    )
+    assert paper_a.status_code == 201 and paper_c.status_code == 201
+
+    content = json.dumps(
+        {
+            "schemaVersion": "1.0-reading-plan",
+            "papers": [
+                {
+                    "title": "Paper A renamed in plan",
+                    "doi": "https://doi.org/10.1000/a",
+                    "order": 2,
+                    "phase": "WEEK_1",
+                    "targetPass": "PASS_2",
+                    "estimatedMinutes": 60,
+                    "readFor": "Method",
+                    "reason": "Core",
+                    "dependsOn": ["Paper B"],
+                    "priority": 1,
+                    "relevance": 5,
+                },
+                {
+                    "title": "Paper C renamed in plan",
+                    "arxivId": "https://arxiv.org/abs/2106.09685",
+                    "order": 3,
+                    "phase": "LATER",
+                    "priority": 3,
+                    "relevance": 2,
+                },
+                {"title": "Paper B", "order": 1, "phase": "WEEK_2_3"},
+            ],
+        }
+    )
+    preview = client.post(
+        "/api/v1/research/reading-plan/preview",
+        json={"content": content},
+        headers=headers_a,
+    )
+    assert preview.status_code == 200, preview.text
+    assert [row["action"] for row in preview.json()["rows"]] == ["update", "update", "create"]
+    assert [row["match"]["kind"] if row["match"] else None for row in preview.json()["rows"]] == [
+        "doi", "arxiv", None,
+    ]
+
+    committed = client.post(
+        "/api/v1/research/reading-plan/commit",
+        json={
+            "content": content,
+            "rows": [{"index": index, "include": True} for index in range(3)],
+        },
+        headers=headers_a,
+    )
+    assert committed.status_code == 200, committed.text
+    assert committed.json() == {"updated": 2, "created": 1, "skipped": 0, "errors": []}
+
+    detail_a = client.get(
+        f"/api/v1/research/papers/{paper_a.json()['id']}", headers=headers_a
+    ).json()
+    assert detail_a["title"] == "Paper A"
+    assert detail_a["notes"] == "Keep this note"
+    assert detail_a["note_status"] == "MANUAL"
+    assert detail_a["reading_order"] == 2 and detail_a["priority"] == 1
+    detail_c = client.get(
+        f"/api/v1/research/papers/{paper_c.json()['id']}", headers=headers_a
+    ).json()
+    assert detail_c["reading_phase"] == "LATER" and detail_c["relevance"] == 2
+
+    ordered = client.get(
+        "/api/v1/research/papers?sort=reading_order&order=asc", headers=headers_a
+    )
+    assert [paper["title"] for paper in ordered.json()] == ["Paper B", "Paper A", "Paper C"]
+    assert ordered.json()[0]["source"] == "MANUAL"
+    filtered = client.get(
+        "/api/v1/research/papers?reading_phase=WEEK_1", headers=headers_a
+    )
+    assert [paper["title"] for paper in filtered.json()] == ["Paper A"]
+
+    with TestClient(app, base_url="http://testserver") as client_b:
+        client_b.verification_tokens = client.verification_tokens
+        admin_b = register_verify_login(
+            client_b, f"reading-b-{suffix}@example.com", "127.8.2.3"
+        )
+        make_admin(admin_b["id"])
+        preview_b = client_b.post(
+            "/api/v1/research/reading-plan/preview",
+            json={"content": json.dumps([{"title": "Paper A", "doi": "10.1000/a"}])},
+            headers=csrf(client_b, "127.8.2.4"),
+        )
+        assert preview_b.status_code == 200, preview_b.text
+        assert preview_b.json()["rows"][0]["action"] == "create"

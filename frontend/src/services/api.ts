@@ -265,6 +265,7 @@ export interface ResourceListParams {
 export type ResearchVenueType = "CONFERENCE" | "JOURNAL" | "PREPRINT" | "OTHER"
 export type ResearchIndexing = "SCOPUS" | "WOS" | "NONE" | "UNKNOWN"
 export type ResearchReadingStatus = "TO_READ" | "PASS_1" | "PASS_2" | "PASS_3" | "DONE"
+export type ResearchTargetPass = Exclude<ResearchReadingStatus, "TO_READ">
 export type ResearchNoteStatus = "AI_DRAFT" | "VERIFIED" | "MANUAL"
 export type ResearchIdeaStatus = "NEW" | "EXPLORING" | "CHOSEN" | "DROPPED"
 export type ResearchImportFormat = "auto" | "json" | "bibtex" | "csl"
@@ -287,6 +288,13 @@ export interface ResearchPaper {
   code_url: string | null
   tags: string[]
   reading_status: ResearchReadingStatus
+  reading_order: number | null
+  reading_phase: string | null
+  target_pass: ResearchTargetPass | null
+  estimated_minutes: number | null
+  read_for: string | null
+  reading_reason: string | null
+  depends_on: string[]
   priority: 1 | 2 | 3
   relevance: number | null
   problem: string | null
@@ -306,6 +314,7 @@ export interface ResearchPaper {
 }
 
 export type ResearchPaperInput = Omit<ResearchPaper, "id" | "note_status" | "uncertain_fields" | "source" | "created_at" | "updated_at">
+type ResearchImportPaper = Omit<ResearchPaperInput, "reading_order" | "reading_phase" | "target_pass" | "estimated_minutes" | "read_for" | "reading_reason" | "depends_on">
 
 export interface ResearchPaperFilters {
   q?: string
@@ -314,14 +323,15 @@ export interface ResearchPaperFilters {
   note_status?: ResearchNoteStatus | ""
   venue_type?: ResearchVenueType | ""
   indexing?: ResearchIndexing | ""
+  reading_phase?: string
   year?: number | ""
-  sort?: "year" | "priority" | "relevance" | "updated_at"
+  sort?: "reading_order" | "year" | "priority" | "relevance" | "updated_at"
   order?: "asc" | "desc"
 }
 
 export interface ResearchPreviewRow {
   index: number
-  paper: (ResearchPaperInput & { uncertain_fields?: string[] }) | null
+  paper: (ResearchImportPaper & { uncertain_fields?: string[] }) | null
   errors: { field: string; message: string }[]
   warnings: string[]
   note_status: ResearchNoteStatus
@@ -344,6 +354,43 @@ export interface ResearchImportResult {
   updated: number
   skipped: number
   errors: { index: number; message: string }[]
+}
+
+export interface ReadingPlanItem {
+  title: string
+  doi: string | null
+  arxiv_id: string | null
+  url: string | null
+  reading_order: number | null
+  reading_phase: string | null
+  target_pass: ResearchTargetPass | null
+  estimated_minutes: number | null
+  read_for: string | null
+  reading_reason: string | null
+  depends_on: string[]
+  priority: 1 | 2 | 3 | null
+  relevance: number | null
+}
+
+export interface ReadingPlanPreviewRow {
+  index: number
+  item: ReadingPlanItem | null
+  action: "update" | "create" | "error"
+  match: { paper_id: string; title: string; kind: "doi" | "arxiv" | "title" } | null
+  current: {
+    priority: number
+    relevance: number | null
+    reading_order: number | null
+    reading_phase: string | null
+  } | null
+  errors: { field: string; message: string }[]
+  warnings: string[]
+}
+
+export interface ReadingPlanPreviewResult {
+  rows: ReadingPlanPreviewRow[]
+  total: number
+  valid: number
 }
 
 export interface ResearchIdea {
@@ -765,6 +812,20 @@ export const api = {
     rows: { index: number; include: boolean; duplicate_mode: ResearchDuplicateMode; overwrite_verified_notes: boolean }[]
   }): Promise<ResearchImportResult> {
     return request<ResearchImportResult>("/research/import/commit", { method: "POST", body: JSON.stringify(payload) })
+  },
+
+  async previewReadingPlan(content: string): Promise<ReadingPlanPreviewResult> {
+    return request<ReadingPlanPreviewResult>("/research/reading-plan/preview", {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    })
+  },
+
+  async commitReadingPlan(content: string, rows: { index: number; include: boolean }[]): Promise<ResearchImportResult> {
+    return request<ResearchImportResult>("/research/reading-plan/commit", {
+      method: "POST",
+      body: JSON.stringify({ content, rows }),
+    })
   },
 
   async exportResearchPapers(paperIds: string[], format: "bibtex" | "json"): Promise<string> {

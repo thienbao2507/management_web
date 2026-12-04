@@ -14,6 +14,13 @@ export const READING_STATUS_LABELS: Record<ResearchReadingStatus, string> = {
   DONE: "Đã đọc xong",
 }
 
+export const READING_PHASE_LABELS: Record<string, string> = {
+  WEEK_1: "Tuần 1",
+  WEEK_2_3: "Tuần 2–3",
+  LATER: "Để sau",
+  REFERENCE_ONLY: "Chỉ trích dẫn",
+}
+
 export const NOTE_STATUS_LABELS: Record<ResearchNoteStatus, string> = {
   AI_DRAFT: "AI nháp",
   VERIFIED: "Đã xác nhận",

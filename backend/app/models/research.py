@@ -56,6 +56,11 @@ class ResearchPaper(Base):
             "owner_user_id",
             "title_normalized",
         ),
+        Index(
+            "ix_research_papers_owner_reading_order",
+            "owner_user_id",
+            "reading_order",
+        ),
     )
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -77,6 +82,13 @@ class ResearchPaper(Base):
     code_url = Column(Text, nullable=True)
     tags = Column(ARRAY(Text), nullable=False, default=list, server_default="{}")
     reading_status = Column(String(10), nullable=False, default="TO_READ", server_default="TO_READ")
+    reading_order = Column(Integer, nullable=True)
+    reading_phase = Column(String(32), nullable=True)
+    target_pass = Column(String(16), nullable=True)
+    estimated_minutes = Column(Integer, nullable=True)
+    read_for = Column(Text, nullable=True)
+    reading_reason = Column(Text, nullable=True)
+    depends_on = Column(ARRAY(Text), nullable=False, default=list, server_default="{}")
     priority = Column(SmallInteger, nullable=False, default=2, server_default="2")
     relevance = Column(SmallInteger, nullable=True)
     problem = Column(Text, nullable=True)

@@ -1,5 +1,5 @@
 import React from "react"
-import { Droppable, Draggable } from "@hello-pangea/dnd"
+import { Droppable, Draggable, type DraggableProvidedDraggableProps, type DraggingStyle } from "@hello-pangea/dnd"
 import { Plus, MoreHorizontal } from "lucide-react"
 import { type ApiTask } from "@/services/api"
 import { TaskCard } from "./TaskCard"
@@ -14,6 +14,23 @@ interface KanbanColumnProps {
   accentColor: string
   onTaskClick?: (task: ApiTask) => void
   onQuickAdd?: (status: "backlog" | "todo" | "in_progress" | "done") => void
+  /** CSS zoom of the board wrapper; drag positions must be divided by it. */
+  zoom?: number
+}
+
+type DragStyle = DraggableProvidedDraggableProps["style"]
+
+// The library measures in screen pixels, but the board sits inside a CSS `zoom`
+// wrapper that multiplies every length again. Undo that so the card follows the cursor.
+function unzoomDragStyle(style: DragStyle, zoom: number): DragStyle {
+  if (!style || zoom === 1) return style
+  const next = {
+    ...style,
+    transform: style.transform?.replace(/(-?\d*\.?\d+)px/g, (_, n: string) => `${Number(n) / zoom}px`),
+  }
+  if (!("position" in style)) return next as DragStyle
+  const fixed = style as DraggingStyle
+  return { ...next, top: fixed.top / zoom, left: fixed.left / zoom, width: fixed.width / zoom, height: fixed.height / zoom } as DragStyle
 }
 
 export const KanbanColumn: React.FC<KanbanColumnProps> = ({
@@ -23,6 +40,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   accentColor,
   onTaskClick,
   onQuickAdd,
+  zoom = 1,
 }) => {
   return (
     <div className="flex flex-col h-full min-w-[280px] sm:min-w-[300px] max-w-[340px] flex-1 rounded-xl bg-surface/60 border border-border/70 p-3 select-none">
@@ -81,6 +99,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                     isDragging={dragSnapshot.isDragging}
                     {...dragProvided.draggableProps}
                     {...dragProvided.dragHandleProps}
+                    style={unzoomDragStyle(dragProvided.draggableProps.style, zoom)}
                   />
                 )}
               </Draggable>

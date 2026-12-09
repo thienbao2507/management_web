@@ -19,6 +19,7 @@ import { ResourcePage } from "@/components/resources/ResourcePage"
 import { WhiteboardPage } from "@/components/whiteboard/WhiteboardPage"
 import { AdminUsersPage } from "@/components/admin/AdminUsersPage"
 import { ResearchPage } from "@/components/research/ResearchPage"
+import { TimetablePage } from "@/components/timetable/TimetablePage"
 import { FeedbackThankYou } from "@/components/feedback/FeedbackThankYou"
 import { AppBackground } from "@/components/background/AppBackground"
 import { BackgroundDialog } from "@/components/background/BackgroundDialog"
@@ -31,7 +32,7 @@ const SPRINT_STATUS_LABELS: Record<string, string> = { planned: "Dự kiến", a
 const viewPaths: Record<SecondaryNavKey, string> = {
   dashboard: "/dashboard", roadmap: "/roadmap", active_sprint: "/active-sprint",
   resources: "/resources", whiteboard: "/whiteboard", issues: "/issues", releases: "/releases",
-  team: "/team", settings: "/settings", admin: "/admin", research: "/research",
+  team: "/team", settings: "/settings", admin: "/admin", research: "/research", timetable: "/timetable",
 }
 
 function readView(): SecondaryNavKey {
@@ -55,8 +56,11 @@ export function AppContent() {
   const isWhiteboardView = renderedSecondaryNav === "whiteboard"
   const isAdminView = renderedSecondaryNav === "admin" && currentUser?.role === "admin"
   const isResearchView = renderedSecondaryNav === "research" && currentUser?.role === "admin"
+  const isTimetableView = renderedSecondaryNav === "timetable"
   const [resourceSearch, setResourceSearch] = useState("")
   const [resourceAddRequest, setResourceAddRequest] = useState(0)
+  const [timetableSearch, setTimetableSearch] = useState("")
+  const [timetableAddRequest, setTimetableAddRequest] = useState(0)
 
   const navigateView = useCallback((view: SecondaryNavKey) => {
     setActiveSecondaryNav(view)
@@ -367,9 +371,11 @@ export function AppContent() {
           currentWorkspace={currentWorkspace}
           legacyMode={sharedMode}
           currentProject={selectedProject}
-          searchQuery={isResourcesView ? resourceSearch : searchQuery}
-          onSearchChange={isResourcesView ? setResourceSearch : setSearchQuery}
+          searchQuery={isTimetableView ? timetableSearch : isResourcesView ? resourceSearch : searchQuery}
+          onSearchChange={isTimetableView ? setTimetableSearch : isResourcesView ? setResourceSearch : setSearchQuery}
           isResourcesView={isResourcesView}
+          isTimetableView={isTimetableView}
+          onCreateTimetableEntryClick={() => setTimetableAddRequest((value) => value + 1)}
           onCreateResourceClick={() => setResourceAddRequest((value) => value + 1)}
           createTaskDisabled={!selectedProject || isLoadingProjects || isLoadingTasks || Boolean(workspace.tasksError)}
           onCreateTaskClick={() => {
@@ -424,6 +430,12 @@ export function AppContent() {
             <AdminUsersPage currentUserId={currentUser.id} />
           ) : isResearchView ? (
             <ResearchPage />
+          ) : isTimetableView ? (
+            <TimetablePage
+              projects={projects}
+              searchQuery={timetableSearch}
+              createRequestId={timetableAddRequest}
+            />
           ) : workspaceLoading && !sharedMode ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin text-primary" /><span>Đang tải Workspace cá nhân...</span></div>
           ) : workspaceError && !sharedMode ? (
@@ -526,7 +538,7 @@ export function AppContent() {
       </div>
 
       {/* 4. Right Sidebar (Desktop & Tablet) */}
-      {!isResourcesView && !isWhiteboardView && !isAdminView && !isResearchView && <RightSidebar
+      {!isResourcesView && !isWhiteboardView && !isAdminView && !isResearchView && !isTimetableView && <RightSidebar
         tasks={tasks}
         loading={isLoadingProjects || isLoadingTasks}
         error={apiError || workspace.tasksError}

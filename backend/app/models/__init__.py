@@ -13,6 +13,7 @@ from app.models.project_membership import ProjectMembership
 from app.models.workspace import Workspace
 from app.models.auth import AuthAccount, AuthSession, AuthEmailVerification, AuthRateLimit
 from app.models.research import ResearchIdea, ResearchIdeaPaper, ResearchPaper
+from app.models.timetable import TimetableEntry, TimetableException
 
 __all__ = [
     "Base",
@@ -36,4 +37,6 @@ __all__ = [
     "ResearchPaper",
     "ResearchIdea",
     "ResearchIdeaPaper",
+    "TimetableEntry",
+    "TimetableException",
 ]

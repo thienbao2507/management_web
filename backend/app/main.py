@@ -16,6 +16,7 @@ from app.api.v1.feedback import router as feedback_router
 from app.api.v1.user_background import router as user_background_router
 from app.api.v1.admin import admin_feedback_router, router as admin_router
 from app.api.v1.research import router as research_router
+from app.api.v1.timetable import router as timetable_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -47,10 +48,15 @@ app.include_router(user_background_router, prefix=settings.API_V1_STR)
 app.include_router(admin_router, prefix=settings.API_V1_STR)
 app.include_router(admin_feedback_router, prefix=settings.API_V1_STR)
 app.include_router(research_router, prefix=settings.API_V1_STR)
+app.include_router(timetable_router, prefix=settings.API_V1_STR)
 
 
 @app.exception_handler(ProgrammingError)
 async def database_programming_error(request, error: ProgrammingError):
+    if getattr(error.orig, "pgcode", None) in {"42P01", "42703"} and "timetable_" in (error.statement or ""):
+        return JSONResponse(status_code=503, content={
+            "detail": "Thời khóa biểu chưa sẵn sàng cho đến khi migration cơ sở dữ liệu được áp dụng."
+        })
     if getattr(error.orig, "pgcode", None) in {"42P01", "42703"} and "research_" in (error.statement or ""):
         return JSONResponse(status_code=503, content={
             "detail": "Research Hub is not available until the database migration is applied."

@@ -28,6 +28,8 @@ interface HeaderProps {
   isSecondaryCollapsed: boolean
   isRightCollapsed: boolean
   isResourcesView: boolean
+  isTimetableView: boolean
+  onCreateTimetableEntryClick: () => void
   members: ApiMember[]
   membersLoading: boolean
   membersError: string | null
@@ -50,6 +52,8 @@ export const Header: React.FC<HeaderProps> = ({
   isSecondaryCollapsed,
   isRightCollapsed,
   isResourcesView,
+  isTimetableView,
+  onCreateTimetableEntryClick,
   members, membersLoading, membersError, onMembersClick, sprintLabel,
 }) => {
   const { usersById } = useUsers()
@@ -80,6 +84,10 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Workspace hierarchy breadcrumb */}
         <div className="flex items-center gap-1.5 truncate">
+          {isTimetableView ? (
+            <span className="text-sm font-bold text-foreground">Thời khóa biểu</span>
+          ) : (
+            <>
           <span className="text-xs font-bold text-foreground truncate">
             {legacyMode ? "Được chia sẻ với tôi" : currentWorkspace?.name || "Chưa có Workspace"}
           </span>
@@ -99,6 +107,8 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </>
           )}
+            </>
+          )}
         </div>
       </div>
 
@@ -108,15 +118,15 @@ export const Header: React.FC<HeaderProps> = ({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           onClear={() => onSearchChange("")}
-          placeholder={isResourcesView ? "Tìm tất cả Resources..." : "Tìm công việc..."}
-          aria-label={isResourcesView ? "Tìm tất cả Resources" : "Tìm công việc"}
+          placeholder={isTimetableView ? "Tìm lịch..." : isResourcesView ? "Tìm tất cả Resources..." : "Tìm công việc..."}
+          aria-label={isTimetableView ? "Tìm lịch" : isResourcesView ? "Tìm tất cả Resources" : "Tìm công việc"}
         />
       </div>
 
       {/* Right: Team Avatars, Create Task, Theme Switcher */}
       <div className="flex items-center gap-2 sm:gap-2.5">
         {/* Team Avatars cluster */}
-        <div className={`${isResourcesView ? "hidden" : "hidden lg:flex"} items-center -space-x-1.5 mr-1`}>
+        <div className={`${isResourcesView || isTimetableView ? "hidden" : "hidden lg:flex"} items-center -space-x-1.5 mr-1`}>
           {members.slice(0, 4).map((member) => (
             <UserAvatar
               key={member.user_id}
@@ -139,13 +149,13 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Primary Action: + Create Task */}
         <Button
           size="sm"
-          onClick={isResourcesView ? onCreateResourceClick : onCreateTaskClick}
-          aria-label={isResourcesView ? "Thêm Resource" : "Tạo công việc"}
-          disabled={createTaskDisabled}
+          onClick={isTimetableView ? onCreateTimetableEntryClick : isResourcesView ? onCreateResourceClick : onCreateTaskClick}
+          aria-label={isTimetableView ? "Thêm lịch" : isResourcesView ? "Thêm Resource" : "Tạo công việc"}
+          disabled={!isTimetableView && createTaskDisabled}
           className="gap-1 font-semibold shadow-xs"
         >
           <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-          <span className="hidden sm:inline">{isResourcesView ? "Thêm Resource" : "Tạo công việc"}</span>
+          <span className="hidden sm:inline">{isTimetableView ? "Thêm lịch" : isResourcesView ? "Thêm Resource" : "Tạo công việc"}</span>
         </Button>
 
         {/* Theme Switcher */}
@@ -157,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           onClick={onToggleRightSidebar}
           title={isRightCollapsed ? "Mở rộng panel phải" : "Thu gọn panel phải"}
-          className={`${isResourcesView ? "hidden" : "hidden md:flex"} h-8 w-8 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors`}
+          className={`${isResourcesView || isTimetableView ? "hidden" : "hidden md:flex"} h-8 w-8 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors`}
         >
           <PanelRight className="h-4 w-4" />
         </button>

@@ -412,6 +412,89 @@ export interface ResearchIdeaPayload {
   source_field: "limitations" | "future_work" | null
 }
 
+export type TimetableCategory = "class" | "lab" | "meeting" | "self_study" | "other"
+export type TimetableRecurrence = "weekly" | "once"
+export type TimetableColor = "blue" | "green" | "amber" | "red" | "violet" | "pink" | "teal" | "slate"
+export type TimetableExceptionKind = "cancelled" | "modified"
+
+export interface TimetableException {
+  occurrence_date: string
+  kind: TimetableExceptionKind
+  start_time: string | null
+  end_time: string | null
+  location: string | null
+  note: string | null
+}
+
+export interface TimetableEntry {
+  id: string
+  title: string
+  category: TimetableCategory
+  recurrence: TimetableRecurrence
+  weekdays: number[]
+  start_date: string | null
+  end_date: string | null
+  start_time: string
+  end_time: string
+  location: string | null
+  online_url: string | null
+  instructor: string | null
+  semester: string | null
+  notes: string | null
+  color: TimetableColor
+  project_id: string | null
+  project_name: string | null
+  exceptions: TimetableException[]
+  created_at: string
+  updated_at: string
+}
+
+export interface TimetableEntryPayload {
+  title: string
+  category: TimetableCategory
+  recurrence: TimetableRecurrence
+  weekdays: number[]
+  start_date: string | null
+  end_date: string | null
+  start_time: string
+  end_time: string
+  location: string | null
+  online_url: string | null
+  instructor: string | null
+  semester: string | null
+  notes: string | null
+  color: TimetableColor
+  project_id: string | null
+}
+
+export interface TimetableExceptionPayload {
+  kind: TimetableExceptionKind
+  start_time?: string | null
+  end_time?: string | null
+  location?: string | null
+  note?: string | null
+}
+
+export interface TimetableOccurrence {
+  entry_id: string
+  date: string
+  start_time: string
+  end_time: string
+  location: string | null
+  status: "normal" | "cancelled" | "modified"
+  exception_note: string | null
+  conflict_entry_ids: string[]
+}
+
+export interface TimetableConflict {
+  entry_id: string
+  title: string
+  date: string | null
+  weekday: number | null
+  start_time: string
+  end_time: string
+}
+
 const API_BASE = "/api/v1"
 
 function cookieValue(name: string): string | null {
@@ -764,6 +847,65 @@ export const api = {
       `/resources/${encodeURIComponent(id)}`,
       { method: "DELETE" }
     )
+  },
+
+  // Timetable
+  async getTimetableEntries(
+    params: { q?: string; semester?: string; category?: TimetableCategory | "" } = {},
+    signal?: AbortSignal
+  ): Promise<TimetableEntry[]> {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value) query.set(key, value)
+    }
+    const suffix = query.size ? `?${query.toString()}` : ""
+    return request<TimetableEntry[]>(`/timetable/entries${suffix}`, { signal })
+  },
+
+  async createTimetableEntry(payload: TimetableEntryPayload): Promise<TimetableEntry> {
+    return request<TimetableEntry>("/timetable/entries", { method: "POST", body: JSON.stringify(payload) })
+  },
+
+  async getTimetableEntry(id: string): Promise<TimetableEntry> {
+    return request<TimetableEntry>(`/timetable/entries/${encodeURIComponent(id)}`)
+  },
+
+  async updateTimetableEntry(id: string, payload: Partial<TimetableEntryPayload>): Promise<TimetableEntry> {
+    return request<TimetableEntry>(`/timetable/entries/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteTimetableEntry(id: string): Promise<void> {
+    return request<void>(`/timetable/entries/${encodeURIComponent(id)}`, { method: "DELETE" })
+  },
+
+  async setTimetableException(id: string, date: string, payload: TimetableExceptionPayload): Promise<TimetableEntry> {
+    return request<TimetableEntry>(`/timetable/entries/${encodeURIComponent(id)}/exceptions/${encodeURIComponent(date)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async deleteTimetableException(id: string, date: string): Promise<TimetableEntry> {
+    return request<TimetableEntry>(`/timetable/entries/${encodeURIComponent(id)}/exceptions/${encodeURIComponent(date)}`, {
+      method: "DELETE",
+    })
+  },
+
+  async getTimetableOccurrences(start: string, end: string, signal?: AbortSignal): Promise<TimetableOccurrence[]> {
+    const query = new URLSearchParams({ start, end })
+    return request<TimetableOccurrence[]>(`/timetable/occurrences?${query.toString()}`, { signal })
+  },
+
+  async checkTimetableConflicts(
+    payload: TimetableEntryPayload & { exclude_entry_id?: string }
+  ): Promise<{ conflicts: TimetableConflict[] }> {
+    return request<{ conflicts: TimetableConflict[] }>("/timetable/conflicts/check", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
   },
 
   // Research Hub

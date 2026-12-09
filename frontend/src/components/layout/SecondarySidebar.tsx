@@ -19,6 +19,7 @@ import {
   Shield,
   PenTool,
   FlaskConical,
+  CalendarDays,
 } from "lucide-react"
 import { UserAvatar } from "@/components/ui/UserAvatar"
 import { useUsers } from "@/context/UserContext"
@@ -53,9 +54,10 @@ export type SecondaryNavKey =
   | "settings"
   | "admin"
   | "research"
+  | "timetable"
 
 // Tạm ẩn các view chưa hoàn thiện; chỉ hiện các tính năng đang dùng thật.
-export const VISIBLE_NAV_KEYS: SecondaryNavKey[] = ["active_sprint", "resources", "whiteboard", "research"]
+export const VISIBLE_NAV_KEYS: SecondaryNavKey[] = ["active_sprint", "resources", "whiteboard", "timetable", "research"]
 
 interface SecondarySidebarProps {
   currentWorkspace: ApiWorkspace | null
@@ -115,6 +117,7 @@ export const SecondarySidebar: React.FC<SecondarySidebarProps> = ({
     { key: "issues" as SecondaryNavKey, label: "Công việc", icon: AlertCircle, count: String(tasksCount) },
     { key: "resources" as SecondaryNavKey, label: "Resources", icon: LibraryBig },
     { key: "whiteboard" as SecondaryNavKey, label: "Whiteboard", icon: PenTool },
+    { key: "timetable" as SecondaryNavKey, label: "Thời khóa biểu", icon: CalendarDays },
     { key: "research" as SecondaryNavKey, label: "Research", icon: FlaskConical },
     { key: "releases" as SecondaryNavKey, label: "Phát hành", icon: Package },
     { key: "team" as SecondaryNavKey, label: "Thành viên", icon: Users, count: membersCount == null ? "—" : String(membersCount) },

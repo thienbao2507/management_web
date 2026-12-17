@@ -1,21 +1,24 @@
 import React, { useEffect, useMemo, useState } from "react"
-import { AlertTriangle } from "lucide-react"
+import { AlertTriangle, Video } from "lucide-react"
 import type { TimetableEntry, TimetableEntryPayload, TimetableOccurrence } from "@/services/api"
 import {
+  COLOR_BAR_CLASSES,
   COLOR_CLASSES,
+  COLOR_TIME_CLASSES,
   WEEKDAY_LABELS,
+  WEEKDAY_LONG_LABELS,
   formatShortDate,
   getDisplayHourRange,
-  getWeekDates,
   layoutDayColumns,
   minutesToTime,
   nowMinutesInVN,
   timeToMinutes,
   todayInVN,
+  weekdayOf,
 } from "./timetableUtils"
 
 interface WeekGridProps {
-  weekStart: string
+  dates: string[]
   entriesById: Record<string, TimetableEntry>
   occurrences: TimetableOccurrence[]
   onSelectOccurrence: (occurrence: TimetableOccurrence) => void
@@ -24,9 +27,9 @@ interface WeekGridProps {
 
 const HOUR_HEIGHT = 72
 
-export const WeekGrid: React.FC<WeekGridProps> = ({ weekStart, entriesById, occurrences, onSelectOccurrence, onCreate }) => {
-  const dates = useMemo(() => getWeekDates(weekStart), [weekStart])
+export const WeekGrid: React.FC<WeekGridProps> = ({ dates, entriesById, occurrences, onSelectOccurrence, onCreate }) => {
   const today = todayInVN()
+  const isSingleDay = dates.length === 1
   const { startHour, endHour } = useMemo(() => getDisplayHourRange(occurrences), [occurrences])
   const totalMinutes = (endHour - startHour) * 60
   const gridHeight = (endHour - startHour) * HOUR_HEIGHT
@@ -55,70 +58,107 @@ export const WeekGrid: React.FC<WeekGridProps> = ({ weekStart, entriesById, occu
     })
   }
 
+  const nowVisible = dates.includes(today) && nowMinutes >= startHour * 60 && nowMinutes <= endHour * 60
+  const nowTop = (nowMinutes - startHour * 60) * (HOUR_HEIGHT / 60)
+
   return (
-    <div className="hidden h-full min-w-0 flex-col overflow-hidden md:flex">
-      <div className="grid shrink-0 grid-cols-[3.25rem_repeat(7,minmax(0,1fr))] border-b border-border bg-card text-center text-xs">
-        <div className="border-r border-border" />
-        {dates.map((date, index) => (
-          <div key={date} className={`border-r border-border px-1 py-2 last:border-r-0 ${date === today ? "bg-primary/10 text-primary" : ""}`}>
-            <div className="font-semibold">{WEEKDAY_LABELS[index]}</div>
-            <div className="text-[11px] text-muted-foreground">{formatShortDate(date)}</div>
+    <div className={`${isSingleDay ? "block" : "hidden md:block"} h-full min-w-0 p-3`}>
+      <div className="h-full overflow-y-auto rounded-2xl border border-border bg-muted dark:bg-card">
+        <div className={`sticky top-0 z-[5] grid ${isSingleDay ? "grid-cols-[3.5rem_minmax(0,1fr)]" : "grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]"} border-b border-border bg-muted text-center dark:bg-card`}>
+          <div />
+          {dates.map((date) => (
+            <div key={date} className={`flex flex-col items-center gap-1 py-2 ${date === today ? "bg-card dark:bg-muted" : ""}`}>
+              <span className={`text-xs ${date === today ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{WEEKDAY_LONG_LABELS[weekdayOf(date)]}</span>
+              <span className={`flex h-8 min-w-8 items-center justify-center rounded-full text-base font-semibold tabular-nums ${date === today ? "bg-foreground text-background" : "text-foreground"}`}>{Number(date.slice(8))}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex">
+          <div className="relative mt-3 w-14 shrink-0" style={{ height: gridHeight }}>
+            {Array.from({ length: endHour - startHour + 1 }, (_, index) => {
+              const top = index * HOUR_HEIGHT
+              if (nowVisible && Math.abs(top - nowTop) < 16) return null
+              return (
+                <span key={index} className="absolute right-2 -translate-y-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ top }}>
+                  {String(startHour + index).padStart(2, "0")}:00
+                </span>
+              )
+            })}
+            {nowVisible && (
+              <span className="absolute right-1 -translate-y-1/2 rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white" style={{ top: nowTop }}>{minutesToTime(nowMinutes)}</span>
+            )}
           </div>
-        ))}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex" style={{ height: gridHeight }}>
-          <div className="relative w-[3.25rem] shrink-0 border-r border-border bg-card/60">
-            {Array.from({ length: endHour - startHour + 1 }, (_, index) => (
-              <span key={index} className="absolute right-2 -translate-y-1/2 text-[10px] text-muted-foreground" style={{ top: index * HOUR_HEIGHT }}>
-                {String(startHour + index).padStart(2, "0")}:00
-              </span>
-            ))}
-          </div>
-          <div className="grid min-w-0 flex-1 grid-cols-7">
-            {dates.map((date, weekday) => (
-              <div
-                key={date}
-                role="button"
-                tabIndex={0}
-                aria-label={`Thêm lịch ${WEEKDAY_LABELS[weekday]} ${formatShortDate(date)}`}
-                className={`relative min-w-0 cursor-crosshair border-r border-border/70 last:border-r-0 ${date === today ? "bg-primary/[0.04]" : ""}`}
-                style={{ backgroundImage: "linear-gradient(to bottom, hsl(var(--border) / .55) 1px, transparent 1px)", backgroundSize: `100% ${HOUR_HEIGHT}px` }}
-                onClick={(event) => createAt(event, weekday)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") onCreate({ recurrence: "weekly", weekdays: [weekday], start_time: "09:00", end_time: "10:30" })
-                }}
-              >
-                {byDate[date].map((occurrence) => {
-                  const entry = entriesById[occurrence.entry_id]
-                  if (!entry) return null
-                  const top = ((timeToMinutes(occurrence.start_time) - startHour * 60) / totalMinutes) * 100
-                  const height = ((timeToMinutes(occurrence.end_time) - timeToMinutes(occurrence.start_time)) / totalMinutes) * 100
-                  const left = (occurrence.column / occurrence.columnCount) * 100
-                  const width = 100 / occurrence.columnCount
-                  const cancelled = occurrence.status === "cancelled"
-                  return (
-                    <button
-                      key={`${occurrence.entry_id}-${occurrence.date}`}
-                      type="button"
-                      onClick={(event) => { event.stopPropagation(); onSelectOccurrence(occurrence) }}
-                      className={`absolute z-[1] overflow-hidden rounded-md border px-1.5 py-1 text-left text-[10px] shadow-sm transition hover:z-[2] hover:brightness-95 ${COLOR_CLASSES[entry.color]} ${cancelled ? "opacity-55 line-through" : ""}`}
-                      style={{ top: `${top}%`, height: `${Math.max(height, 2.8)}%`, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)` }}
-                      title={`${entry.title} • ${occurrence.start_time}–${occurrence.end_time}`}
-                    >
-                      <span className="flex items-start justify-between gap-1 font-semibold leading-tight"><span className="truncate">{entry.title}</span>{occurrence.hasConflict && <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" />}</span>
-                      <span className="block truncate">{occurrence.start_time}–{occurrence.end_time}</span>
-                      {occurrence.location && <span className="block truncate opacity-80">{occurrence.location}</span>}
-                      {cancelled && <span className="font-bold no-underline">Nghỉ</span>}
-                      {occurrence.status === "modified" && <span className="font-bold">Đổi lịch</span>}
-                    </button>
-                  )
-                })}
-                {date === today && nowMinutes >= startHour * 60 && nowMinutes <= endHour * 60 && (
-                  <div className="pointer-events-none absolute inset-x-0 z-[3] border-t-2 border-red-500" style={{ top: `${((nowMinutes - startHour * 60) / totalMinutes) * 100}%` }}>
-                    <span className="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-red-500" />
-                  </div>
-                )}
+          <div className={`grid min-w-0 flex-1 ${isSingleDay ? "grid-cols-1" : "grid-cols-7"}`}>
+            {dates.map((date) => (
+              <div key={date} className={`min-w-0 border-l border-border/60 pb-3 pt-3 ${date === today ? "bg-card dark:bg-muted" : ""}`}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Thêm lịch ${WEEKDAY_LABELS[weekdayOf(date)]} ${formatShortDate(date)}`}
+                  className="relative cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                  style={{ height: gridHeight, backgroundImage: "linear-gradient(to bottom, hsl(var(--border) / .6) 1px, transparent 1px)", backgroundSize: `100% ${HOUR_HEIGHT}px` }}
+                  onClick={(event) => createAt(event, weekdayOf(date))}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && event.target === event.currentTarget) onCreate({ recurrence: "weekly", weekdays: [weekdayOf(date)], start_time: "09:00", end_time: "10:30" })
+                  }}
+                >
+                  {byDate[date].map((occurrence) => {
+                    const entry = entriesById[occurrence.entry_id]
+                    if (!entry) return null
+                    const duration = timeToMinutes(occurrence.end_time) - timeToMinutes(occurrence.start_time)
+                    const top = (timeToMinutes(occurrence.start_time) - startHour * 60) * (HOUR_HEIGHT / 60)
+                    const height = Math.max(duration * (HOUR_HEIGHT / 60) - 2, 22)
+                    const left = (occurrence.column / occurrence.columnCount) * 100
+                    const width = 100 / occurrence.columnCount
+                    const cancelled = occurrence.status === "cancelled"
+                    const compact = height < 50
+                    const struck = cancelled ? "line-through" : ""
+                    const details = [occurrence.location, entry.instructor].filter(Boolean).join(" · ")
+                    // Side-by-side cards lose width, so drop the end time, then the details, and let the title wrap.
+                    const shared = occurrence.columnCount > 1
+                    const narrow = occurrence.columnCount > 2
+                    const showDetails = !compact && !narrow && Boolean(details)
+                    const extraLines = Number(showDetails) + Number(cancelled || occurrence.status === "modified") + Number(narrow)
+                    const titleLines = Math.max(1, Math.floor((height - (narrow ? 24 : 28) - extraLines * 16) / (narrow ? 15 : 18)))
+                    return (
+                      <button
+                        key={`${occurrence.entry_id}-${occurrence.date}`}
+                        type="button"
+                        onClick={(event) => { event.stopPropagation(); onSelectOccurrence(occurrence) }}
+                        className={`absolute z-[1] flex overflow-hidden rounded-lg text-left text-foreground transition hover:z-[2] hover:shadow-md ${narrow ? "gap-1 p-1" : compact ? "gap-1.5 px-1 py-0.5" : "gap-1.5 p-1.5"} ${COLOR_CLASSES[entry.color]} ${cancelled ? "opacity-60" : ""}`}
+                        style={{ top: top + 1, height, left: `calc(${left}% + 3px)`, width: `calc(${width}% - 6px)` }}
+                        title={[`${entry.title} • ${occurrence.start_time}–${occurrence.end_time}`, details].filter(Boolean).join(" • ")}
+                      >
+                        <span aria-hidden="true" className={`w-[3px] shrink-0 self-stretch rounded-full ${COLOR_BAR_CLASSES[entry.color]}`} />
+                        <span className="min-w-0 flex-1">
+                          {!compact && (
+                            <span className={`flex items-center gap-1 text-[11px] font-medium leading-4 tabular-nums ${COLOR_TIME_CLASSES[entry.color]}`}>
+                              {entry.online_url && !shared && <Video className="h-3 w-3 shrink-0" aria-label="Có link online" />}
+                              <span className={`truncate ${struck}`}>{shared ? occurrence.start_time : `${occurrence.start_time}–${occurrence.end_time}`}</span>
+                              {occurrence.hasConflict && !narrow && <AlertTriangle className="ml-auto h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
+                            </span>
+                          )}
+                          <span className="flex items-start gap-1">
+                            <span
+                              className={`min-w-0 font-semibold ${narrow ? "text-[11px] leading-[15px]" : "text-[13px] leading-[18px]"} ${compact ? "truncate" : "line-clamp-1 break-words"} ${struck}`}
+                              style={compact ? undefined : { WebkitLineClamp: titleLines }}
+                            >{entry.title}</span>
+                            {compact && occurrence.hasConflict && <AlertTriangle className="ml-auto h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
+                          </span>
+                          {!compact && cancelled && <span className="block text-[11px] font-semibold leading-4">Nghỉ</span>}
+                          {!compact && occurrence.status === "modified" && <span className="block text-[11px] font-semibold leading-4">Đổi lịch</span>}
+                          {showDetails && <span className="block truncate text-[11px] leading-4 text-foreground/70">{details}</span>}
+                          {!compact && narrow && occurrence.hasConflict && <AlertTriangle className="mt-0.5 h-3 w-3 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
+                        </span>
+                      </button>
+                    )
+                  })}
+                  {date === today && nowVisible && (
+                    <div className="pointer-events-none absolute inset-x-0 z-[3] border-t border-red-500" style={{ top: nowTop }}>
+                      <span className="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-red-500" />
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>

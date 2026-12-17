@@ -1,23 +1,20 @@
-import React, { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, MapPin } from "lucide-react"
+import React, { useMemo } from "react"
+import { AlertTriangle, Video } from "lucide-react"
 import type { TimetableEntry, TimetableOccurrence } from "@/services/api"
-import { COLOR_CLASSES, WEEKDAY_LABELS, formatShortDate, getWeekDates, todayInVN } from "./timetableUtils"
+import { COLOR_BAR_CLASSES, COLOR_CLASSES, COLOR_TIME_CLASSES, WEEKDAY_LABELS, formatDate, getWeekDates, todayInVN } from "./timetableUtils"
 
 interface MobileDayViewProps {
   weekStart: string
   entriesById: Record<string, TimetableEntry>
   occurrences: TimetableOccurrence[]
+  selectedDate: string
+  onSelectDate: (date: string) => void
   onSelectOccurrence: (occurrence: TimetableOccurrence) => void
 }
 
-export const MobileDayView: React.FC<MobileDayViewProps> = ({ weekStart, entriesById, occurrences, onSelectOccurrence }) => {
+export const MobileDayView: React.FC<MobileDayViewProps> = ({ weekStart, entriesById, occurrences, selectedDate, onSelectDate, onSelectOccurrence }) => {
   const dates = useMemo(() => getWeekDates(weekStart), [weekStart])
   const today = todayInVN()
-  const [selectedDate, setSelectedDate] = useState(() => dates.includes(today) ? today : weekStart)
-
-  useEffect(() => {
-    setSelectedDate(dates.includes(today) ? today : weekStart)
-  }, [dates, today, weekStart])
 
   const dayOccurrences = occurrences.filter((occurrence) => occurrence.date === selectedDate)
 
@@ -28,11 +25,13 @@ export const MobileDayView: React.FC<MobileDayViewProps> = ({ weekStart, entries
           <button
             key={date}
             type="button"
-            onClick={() => setSelectedDate(date)}
-            className={`min-w-0 rounded-md px-0.5 py-1.5 text-center text-[10px] ${selectedDate === date ? "bg-primary text-primary-foreground" : date === today ? "bg-primary/10 text-primary" : "hover:bg-muted"}`}
+            onClick={() => onSelectDate(date)}
+            aria-label={`${WEEKDAY_LABELS[index]} ${formatDate(date)}`}
+            aria-pressed={selectedDate === date}
+            className="flex min-w-0 flex-col items-center gap-1 rounded-lg py-1 text-xs text-muted-foreground"
           >
-            <span className="block font-semibold">{WEEKDAY_LABELS[index]}</span>
-            <span className="block truncate">{formatShortDate(date)}</span>
+            <span>{WEEKDAY_LABELS[index]}</span>
+            <span className={`flex h-9 w-9 items-center justify-center rounded-full text-base font-semibold tabular-nums ${selectedDate === date ? "bg-foreground text-background" : date === today ? "text-foreground ring-1 ring-inset ring-foreground" : "text-foreground hover:bg-muted"}`}>{Number(date.slice(8))}</span>
           </button>
         ))}
       </div>
@@ -45,21 +44,26 @@ export const MobileDayView: React.FC<MobileDayViewProps> = ({ weekStart, entries
               const entry = entriesById[occurrence.entry_id]
               if (!entry) return null
               const cancelled = occurrence.status === "cancelled"
+              const details = [occurrence.location, entry.instructor].filter(Boolean).join(" · ")
               return (
                 <button
                   key={`${occurrence.entry_id}-${occurrence.date}`}
                   type="button"
                   onClick={() => onSelectOccurrence(occurrence)}
-                  className={`w-full rounded-lg border p-3 text-left shadow-sm ${COLOR_CLASSES[entry.color]} ${cancelled ? "opacity-60" : ""}`}
+                  className={`flex w-full gap-3 rounded-xl p-3 text-left text-foreground ${COLOR_CLASSES[entry.color]} ${cancelled ? "opacity-60" : ""}`}
                 >
-                  <span className="flex items-start justify-between gap-2">
-                    <span className={`font-semibold ${cancelled ? "line-through" : ""}`}>{entry.title}</span>
-                    {occurrence.conflict_entry_ids.length > 0 && <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />}
+                  <span aria-hidden="true" className={`w-1 shrink-0 self-stretch rounded-full ${COLOR_BAR_CLASSES[entry.color]}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className={`flex items-center gap-1.5 text-xs font-medium tabular-nums ${COLOR_TIME_CLASSES[entry.color]}`}>
+                      {entry.online_url && <Video className="h-3.5 w-3.5 shrink-0" aria-label="Có link online" />}
+                      <span className={cancelled ? "line-through" : ""}>{occurrence.start_time}–{occurrence.end_time}</span>
+                      {occurrence.conflict_entry_ids.length > 0 && <AlertTriangle className="ml-auto h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
+                    </span>
+                    <span className={`mt-0.5 block break-words text-[15px] font-semibold leading-snug ${cancelled ? "line-through" : ""}`}>{entry.title}</span>
+                    {details && <span className="mt-0.5 block break-words text-xs text-foreground/70">{details}</span>}
+                    {cancelled && <span className="mt-1 block text-xs font-semibold">Nghỉ</span>}
+                    {occurrence.status === "modified" && <span className="mt-1 block text-xs font-semibold">Đổi lịch</span>}
                   </span>
-                  <span className={`mt-1 block text-xs ${cancelled ? "line-through" : ""}`}>{occurrence.start_time}–{occurrence.end_time}</span>
-                  {occurrence.location && <span className="mt-1 flex items-center gap-1 text-xs opacity-80"><MapPin className="h-3 w-3" />{occurrence.location}</span>}
-                  {cancelled && <span className="mt-1 inline-block rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold dark:bg-white/10">Nghỉ</span>}
-                  {occurrence.status === "modified" && <span className="mt-1 inline-block rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold dark:bg-white/10">Đổi lịch</span>}
                 </button>
               )
             })}

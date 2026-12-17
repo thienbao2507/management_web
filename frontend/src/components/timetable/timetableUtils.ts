@@ -27,15 +27,38 @@ export const COLOR_LABELS: Record<TimetableColor, string> = {
   slate: "Xám",
 }
 
+// Soft card tint; text stays neutral so titles read the same on every colour.
 export const COLOR_CLASSES: Record<TimetableColor, string> = {
-  blue: "border-blue-500/50 bg-blue-100 text-blue-950 dark:bg-blue-950 dark:text-blue-100",
-  green: "border-green-500/50 bg-green-100 text-green-950 dark:bg-green-950 dark:text-green-100",
-  amber: "border-amber-500/50 bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-100",
-  red: "border-red-500/50 bg-red-100 text-red-950 dark:bg-red-950 dark:text-red-100",
-  violet: "border-violet-500/50 bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-100",
-  pink: "border-pink-500/50 bg-pink-100 text-pink-950 dark:bg-pink-950 dark:text-pink-100",
-  teal: "border-teal-500/50 bg-teal-100 text-teal-950 dark:bg-teal-950 dark:text-teal-100",
-  slate: "border-slate-500/50 bg-slate-200 text-slate-950 dark:bg-slate-800 dark:text-slate-100",
+  blue: "bg-blue-100 dark:bg-blue-950",
+  green: "bg-green-100 dark:bg-green-950",
+  amber: "bg-amber-100 dark:bg-amber-950",
+  red: "bg-red-100 dark:bg-red-950",
+  violet: "bg-violet-100 dark:bg-violet-950",
+  pink: "bg-pink-100 dark:bg-pink-950",
+  teal: "bg-teal-100 dark:bg-teal-950",
+  slate: "bg-slate-200 dark:bg-slate-800",
+}
+
+export const COLOR_BAR_CLASSES: Record<TimetableColor, string> = {
+  blue: "bg-blue-500",
+  green: "bg-green-500",
+  amber: "bg-amber-500",
+  red: "bg-red-500",
+  violet: "bg-violet-500",
+  pink: "bg-pink-500",
+  teal: "bg-teal-500",
+  slate: "bg-slate-500",
+}
+
+export const COLOR_TIME_CLASSES: Record<TimetableColor, string> = {
+  blue: "text-blue-700 dark:text-blue-300",
+  green: "text-green-800 dark:text-green-300",
+  amber: "text-amber-800 dark:text-amber-300",
+  red: "text-red-700 dark:text-red-300",
+  violet: "text-violet-700 dark:text-violet-300",
+  pink: "text-pink-700 dark:text-pink-300",
+  teal: "text-teal-800 dark:text-teal-300",
+  slate: "text-slate-700 dark:text-slate-300",
 }
 
 function dateParts(date: Date) {
@@ -76,6 +99,14 @@ export function addDays(date: Date | string, days: number): string {
   return parsed.toISOString().slice(0, 10)
 }
 
+export function addMonths(date: Date | string, months: number): string {
+  const [year, month, day] = dateKey(date).split("-").map(Number)
+  const target = new Date(Date.UTC(year, month - 1 + months, 1))
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
+  target.setUTCDate(Math.min(day, lastDay))
+  return target.toISOString().slice(0, 10)
+}
+
 export function getWeekStart(date: Date | string): string {
   const key = dateKey(date)
   const day = new Date(`${key}T00:00:00Z`).getUTCDay()
@@ -84,6 +115,12 @@ export function getWeekStart(date: Date | string): string {
 
 export function getWeekDates(weekStart: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDays(weekStart, index))
+}
+
+export function getMonthGridDates(date: Date | string): string[] {
+  const firstDay = `${dateKey(date).slice(0, 7)}-01`
+  const gridStart = getWeekStart(firstDay)
+  return Array.from({ length: 42 }, (_, index) => addDays(gridStart, index))
 }
 
 export function weekdayOf(date: string): number {
@@ -112,6 +149,15 @@ export function formatWeekRange(weekStart: string): string {
   return startYear === endYear
     ? `${startDay}/${startMonth} – ${endDay}/${endMonth}/${endYear}`
     : `${startDay}/${startMonth}/${startYear} – ${endDay}/${endMonth}/${endYear}`
+}
+
+export function formatMonth(date: Date | string): string {
+  const [, month, year] = splitDate(dateKey(date))
+  return `Tháng ${Number(month)}/${year}`
+}
+
+export function formatDayLabel(date: string): string {
+  return `${WEEKDAY_LONG_LABELS[weekdayOf(date)]}, ${formatDate(date)}`
 }
 
 export function timeToMinutes(time: string): number {

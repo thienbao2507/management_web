@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { TimetableOccurrence } from "@/services/api"
-import { formatWeekRange, getDisplayHourRange, getWeekStart, layoutDayColumns } from "./timetableUtils"
+import { addMonths, formatDayLabel, formatMonth, formatWeekRange, getDisplayHourRange, getMonthGridDates, getWeekStart, layoutDayColumns } from "./timetableUtils"
 
 function occurrence(start_time: string, end_time: string, entry_id: string): TimetableOccurrence {
   return {
@@ -26,6 +26,23 @@ describe("timetable date helpers", () => {
 
   it("formats the requested week range", () => {
     expect(formatWeekRange("2026-12-08")).toBe("08/12 – 14/12/2026")
+  })
+
+  it("adds months across years and clamps to the last day", () => {
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28")
+    expect(addMonths("2026-12-31", 1)).toBe("2027-01-31")
+  })
+
+  it("builds 42 dates from Monday when the month starts on Sunday", () => {
+    const dates = getMonthGridDates("2026-11-17")
+    expect(dates).toHaveLength(42)
+    expect(dates[0]).toBe("2026-10-26")
+    expect(dates[41]).toBe("2026-12-06")
+  })
+
+  it("formats month and full day labels", () => {
+    expect(formatMonth("2026-12-17")).toBe("Tháng 12/2026")
+    expect(formatDayLabel("2026-12-17")).toBe("Thứ 5, 17/12/2026")
   })
 })
 

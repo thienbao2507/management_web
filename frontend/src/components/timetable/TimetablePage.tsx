@@ -6,8 +6,9 @@ import { EntryDetailDialog } from "./EntryDetailDialog"
 import { EntryFormDialog } from "./EntryFormDialog"
 import { EntryListView } from "./EntryListView"
 import { MobileDayView } from "./MobileDayView"
+import { MonthGrid } from "./MonthGrid"
 import { WeekGrid } from "./WeekGrid"
-import { CATEGORY_LABELS, addDays, formatWeekRange, getWeekStart, todayInVN } from "./timetableUtils"
+import { CATEGORY_LABELS, addDays, addMonths, formatDayLabel, formatMonth, formatWeekRange, getMonthGridDates, getWeekDates, getWeekStart, todayInVN, weekdayOf } from "./timetableUtils"
 
 interface TimetablePageProps {
   projects: ApiProject[]
@@ -21,16 +22,21 @@ type FormState = {
   defaults?: Partial<TimetableEntryPayload>
 }
 
-const selectClassName = "h-8 max-w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
+const selectClassName = "h-9 max-w-full rounded-full border border-border bg-card px-3 text-xs text-foreground"
 
 export const TimetablePage: React.FC<TimetablePageProps> = ({ projects, searchQuery, createRequestId }) => {
-  const [weekStart, setWeekStart] = useState(() => getWeekStart(todayInVN()))
+  const [anchorDate, setAnchorDate] = useState(todayInVN)
+  const [view, setView] = useState<"day" | "week" | "month" | "list">("week")
+  const weekStart = useMemo(() => getWeekStart(anchorDate), [anchorDate])
+  const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart])
+  const monthDates = useMemo(() => getMonthGridDates(anchorDate), [anchorDate])
+  const rangeStart = view === "month" ? monthDates[0] : weekStart
+  const rangeEnd = view === "month" ? monthDates[41] : addDays(weekStart, 6)
   const [entries, setEntries] = useState<TimetableEntry[]>([])
-  const [occurrences, setOccurrences] = useState<TimetableOccurrence[]>([])
+  const [occurrenceState, setOccurrenceState] = useState<{ start: string; end: string; items: TimetableOccurrence[] }>({ start: "", end: "", items: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
-  const [view, setView] = useState<"grid" | "list">("grid")
   const [semester, setSemester] = useState("")
   const [category, setCategory] = useState<TimetableCategory | "">("")
   const [form, setForm] = useState<FormState | null>(null)
@@ -43,17 +49,17 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({ projects, searchQu
     setError(null)
     Promise.all([
       api.getTimetableEntries({}, controller.signal),
-      api.getTimetableOccurrences(weekStart, addDays(weekStart, 6), controller.signal),
+      api.getTimetableOccurrences(rangeStart, rangeEnd, controller.signal),
     ]).then(([nextEntries, nextOccurrences]) => {
       setEntries(nextEntries)
-      setOccurrences(nextOccurrences)
+      setOccurrenceState({ start: rangeStart, end: rangeEnd, items: nextOccurrences })
     }).catch((failure) => {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Không thể tải thời khóa biểu.")
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [reloadToken, weekStart])
+  }, [rangeEnd, rangeStart, reloadToken])
 
   useEffect(() => {
     if (createRequestId === handledCreateRequest.current) return
@@ -72,7 +78,9 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({ projects, searchQu
     })
   }, [category, entries, searchQuery, semester])
   const filteredEntryIds = useMemo(() => new Set(filteredEntries.map((entry) => entry.id)), [filteredEntries])
-  const filteredOccurrences = useMemo(() => occurrences.filter((occurrence) => filteredEntryIds.has(occurrence.entry_id)), [filteredEntryIds, occurrences])
+  const filteredOccurrences = useMemo(() => occurrenceState.start === rangeStart && occurrenceState.end === rangeEnd
+    ? occurrenceState.items.filter((occurrence) => filteredEntryIds.has(occurrence.entry_id))
+    : [], [filteredEntryIds, occurrenceState, rangeEnd, rangeStart])
   const entriesById = useMemo(() => Object.fromEntries(entries.map((entry) => [entry.id, entry])), [entries])
 
   const refresh = async () => {
@@ -85,15 +93,25 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({ projects, searchQu
     if (entry) setDetail({ entry, date: occurrence.date })
   }
 
+  const periodLabel = view === "day" ? "Ngày" : view === "month" ? "Tháng" : "Tuần"
+  const rangeLabel = view === "day" ? formatDayLabel(anchorDate) : view === "month" ? formatMonth(anchorDate) : formatWeekRange(weekStart)
+  const moveAnchor = (direction: -1 | 1) => setAnchorDate((date) => view === "day"
+    ? addDays(date, direction)
+    : view === "month" ? addMonths(date, direction) : addDays(date, direction * 7))
+  const openDay = (date: string) => {
+    setAnchorDate(date)
+    setView("day")
+  }
+
   return (
     <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background/80">
       <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card/70 px-3 py-2">
-        <div className="flex items-center gap-1">
-          <Button size="sm" variant="outline" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Tuần trước"><ChevronLeft className="h-4 w-4" /></Button>
-          <Button size="sm" variant="outline" onClick={() => setWeekStart(getWeekStart(todayInVN()))}>Hôm nay</Button>
-          <Button size="sm" variant="outline" onClick={() => setWeekStart(addDays(weekStart, 7))} aria-label="Tuần sau"><ChevronRight className="h-4 w-4" /></Button>
+        <div className="flex items-center rounded-full border border-border bg-card p-0.5">
+          <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => moveAnchor(-1)} aria-label={`${periodLabel} trước`}><ChevronLeft className="h-4 w-4" /></button>
+          <strong className="px-1 text-center text-xs font-semibold tabular-nums sm:min-w-[150px] sm:text-sm">{rangeLabel}</strong>
+          <button type="button" className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => moveAnchor(1)} aria-label={`${periodLabel} sau`}><ChevronRight className="h-4 w-4" /></button>
         </div>
-        <strong className="min-w-[150px] text-xs sm:text-sm">{formatWeekRange(weekStart)}</strong>
+        <Button size="sm" variant="outline" className="h-9 rounded-full px-4" onClick={() => setAnchorDate(todayInVN())}>Hôm nay</Button>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <label className="sr-only" htmlFor="timetable-semester">Học kỳ</label>
           <select id="timetable-semester" className={selectClassName} value={semester} onChange={(event) => setSemester(event.target.value)}>
@@ -105,9 +123,10 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({ projects, searchQu
             <option value="">Mọi loại</option>
             {(Object.entries(CATEGORY_LABELS) as [TimetableCategory, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <div className="flex rounded-md border border-border p-0.5 text-xs">
-            <button type="button" className={`rounded px-2 py-1 ${view === "grid" ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`} onClick={() => setView("grid")}>Lưới tuần</button>
-            <button type="button" className={`rounded px-2 py-1 ${view === "list" ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`} onClick={() => setView("list")}>Danh sách</button>
+          <div className="flex rounded-full border border-border bg-card p-0.5 text-xs">
+            {([["day", "Ngày"], ["week", "Tuần"], ["month", "Tháng"], ["list", "Danh sách"]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={view === value} className={`rounded-full px-3 py-1.5 font-medium transition-colors ${view === value ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`} onClick={() => setView(value)}>{label}</button>
+            ))}
           </div>
         </div>
       </div>
@@ -120,16 +139,38 @@ export const TimetablePage: React.FC<TimetablePageProps> = ({ projects, searchQu
         <div className="m-auto flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Đang tải thời khóa biểu...</div>
       ) : view === "list" ? (
         <EntryListView entries={filteredEntries} onSelect={(entry) => setDetail({ entry })} />
-      ) : (
+      ) : view === "month" ? (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <MonthGrid
+            dates={monthDates}
+            monthDate={anchorDate}
+            entriesById={entriesById}
+            occurrences={filteredOccurrences}
+            onSelectDate={openDay}
+            onSelectOccurrence={openOccurrence}
+            onCreate={(date) => setForm({ entry: null, duplicate: false, defaults: { recurrence: "weekly", weekdays: [weekdayOf(date)], start_time: "09:00", end_time: "10:30" } })}
+          />
+        </div>
+      ) : view === "day" ? (
         <div className="min-h-0 flex-1 overflow-hidden">
           <WeekGrid
-            weekStart={weekStart}
+            dates={[anchorDate]}
             entriesById={entriesById}
             occurrences={filteredOccurrences}
             onSelectOccurrence={openOccurrence}
             onCreate={(defaults) => setForm({ entry: null, duplicate: false, defaults })}
           />
-          <MobileDayView weekStart={weekStart} entriesById={entriesById} occurrences={filteredOccurrences} onSelectOccurrence={openOccurrence} />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <WeekGrid
+            dates={weekDates}
+            entriesById={entriesById}
+            occurrences={filteredOccurrences}
+            onSelectOccurrence={openOccurrence}
+            onCreate={(defaults) => setForm({ entry: null, duplicate: false, defaults })}
+          />
+          <MobileDayView weekStart={weekStart} entriesById={entriesById} occurrences={filteredOccurrences} selectedDate={anchorDate} onSelectDate={setAnchorDate} onSelectOccurrence={openOccurrence} />
         </div>
       )}
 

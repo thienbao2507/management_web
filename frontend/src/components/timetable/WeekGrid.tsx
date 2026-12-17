@@ -25,7 +25,7 @@ interface WeekGridProps {
   onCreate: (defaults: Partial<TimetableEntryPayload>) => void
 }
 
-const HOUR_HEIGHT = 72
+const HOUR_HEIGHT = 48
 
 export const WeekGrid: React.FC<WeekGridProps> = ({ dates, entriesById, occurrences, onSelectOccurrence, onCreate }) => {
   const today = todayInVN()
@@ -63,8 +63,8 @@ export const WeekGrid: React.FC<WeekGridProps> = ({ dates, entriesById, occurren
 
   return (
     <div className={`${isSingleDay ? "block" : "hidden md:block"} h-full min-w-0 p-3`}>
-      <div className="h-full overflow-y-auto rounded-2xl border border-border bg-muted dark:bg-card">
-        <div className={`sticky top-0 z-[5] grid ${isSingleDay ? "grid-cols-[3.5rem_minmax(0,1fr)]" : "grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]"} border-b border-border bg-muted text-center dark:bg-card`}>
+      <div className="flex h-full flex-col overflow-y-auto rounded-2xl border border-border bg-muted dark:bg-card">
+        <div className={`sticky top-0 shrink-0 z-[5] grid ${isSingleDay ? "grid-cols-[3.5rem_minmax(0,1fr)]" : "grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]"} border-b border-border bg-muted text-center dark:bg-card`}>
           <div />
           {dates.map((date) => (
             <div key={date} className={`flex flex-col items-center gap-1 py-2 ${date === today ? "bg-card dark:bg-muted" : ""}`}>
@@ -73,7 +73,7 @@ export const WeekGrid: React.FC<WeekGridProps> = ({ dates, entriesById, occurren
             </div>
           ))}
         </div>
-        <div className="flex">
+        <div className="flex shrink-0 grow">
           <div className="relative mt-3 w-14 shrink-0" style={{ height: gridHeight }}>
             {Array.from({ length: endHour - startHour + 1 }, (_, index) => {
               const top = index * HOUR_HEIGHT
@@ -111,23 +111,26 @@ export const WeekGrid: React.FC<WeekGridProps> = ({ dates, entriesById, occurren
                     const left = (occurrence.column / occurrence.columnCount) * 100
                     const width = 100 / occurrence.columnCount
                     const cancelled = occurrence.status === "cancelled"
-                    const compact = height < 50
+                    // Short cards only fit the time and one title line; compact ones only the title.
+                    const compact = height < 42
+                    const short = height < 62
+                    const statusLabel = cancelled ? "Nghỉ" : occurrence.status === "modified" ? "Đổi lịch" : ""
                     const struck = cancelled ? "line-through" : ""
                     const details = [occurrence.location, entry.instructor].filter(Boolean).join(" · ")
                     // Side-by-side cards lose width, so drop the end time, then the details, and let the title wrap.
                     const shared = occurrence.columnCount > 1
                     const narrow = occurrence.columnCount > 2
-                    const showDetails = !compact && !narrow && Boolean(details)
-                    const extraLines = Number(showDetails) + Number(cancelled || occurrence.status === "modified") + Number(narrow)
+                    const showDetails = !narrow && Boolean(details) && height >= (statusLabel ? 78 : 62)
+                    const extraLines = Number(showDetails) + Number(Boolean(statusLabel)) + Number(narrow)
                     const titleLines = Math.max(1, Math.floor((height - (narrow ? 24 : 28) - extraLines * 16) / (narrow ? 15 : 18)))
                     return (
                       <button
                         key={`${occurrence.entry_id}-${occurrence.date}`}
                         type="button"
                         onClick={(event) => { event.stopPropagation(); onSelectOccurrence(occurrence) }}
-                        className={`absolute z-[1] flex overflow-hidden rounded-lg text-left text-foreground transition hover:z-[2] hover:shadow-md ${narrow ? "gap-1 p-1" : compact ? "gap-1.5 px-1 py-0.5" : "gap-1.5 p-1.5"} ${COLOR_CLASSES[entry.color]} ${cancelled ? "opacity-60" : ""}`}
+                        className={`absolute z-[1] flex overflow-hidden rounded-lg text-left text-foreground transition hover:z-[2] hover:shadow-md ${narrow ? "gap-1 p-1" : compact ? "gap-1.5 px-1 py-0.5" : short ? "gap-1.5 px-1.5 py-1" : "gap-1.5 p-1.5"} ${COLOR_CLASSES[entry.color]} ${cancelled ? "opacity-60" : ""}`}
                         style={{ top: top + 1, height, left: `calc(${left}% + 3px)`, width: `calc(${width}% - 6px)` }}
-                        title={[`${entry.title} • ${occurrence.start_time}–${occurrence.end_time}`, details].filter(Boolean).join(" • ")}
+                        title={[`${entry.title} • ${occurrence.start_time}–${occurrence.end_time}`, statusLabel, occurrence.hasConflict && "Trùng giờ", details].filter(Boolean).join(" • ")}
                       >
                         <span aria-hidden="true" className={`w-[3px] shrink-0 self-stretch rounded-full ${COLOR_BAR_CLASSES[entry.color]}`} />
                         <span className="min-w-0 flex-1">
@@ -135,6 +138,7 @@ export const WeekGrid: React.FC<WeekGridProps> = ({ dates, entriesById, occurren
                             <span className={`flex items-center gap-1 text-[11px] font-medium leading-4 tabular-nums ${COLOR_TIME_CLASSES[entry.color]}`}>
                               {entry.online_url && !shared && <Video className="h-3 w-3 shrink-0" aria-label="Có link online" />}
                               <span className={`truncate ${struck}`}>{shared ? occurrence.start_time : `${occurrence.start_time}–${occurrence.end_time}`}</span>
+                              {short && !shared && statusLabel && <span className="shrink-0 font-semibold">· {statusLabel}</span>}
                               {occurrence.hasConflict && !narrow && <AlertTriangle className="ml-auto h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
                             </span>
                           )}
@@ -145,10 +149,9 @@ export const WeekGrid: React.FC<WeekGridProps> = ({ dates, entriesById, occurren
                             >{entry.title}</span>
                             {compact && occurrence.hasConflict && <AlertTriangle className="ml-auto h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
                           </span>
-                          {!compact && cancelled && <span className="block text-[11px] font-semibold leading-4">Nghỉ</span>}
-                          {!compact && occurrence.status === "modified" && <span className="block text-[11px] font-semibold leading-4">Đổi lịch</span>}
+                          {!short && statusLabel && <span className="block text-[11px] font-semibold leading-4">{statusLabel}</span>}
                           {showDetails && <span className="block truncate text-[11px] leading-4 text-foreground/70">{details}</span>}
-                          {!compact && narrow && occurrence.hasConflict && <AlertTriangle className="mt-0.5 h-3 w-3 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
+                          {!short && narrow && occurrence.hasConflict && <AlertTriangle className="mt-0.5 h-3 w-3 text-amber-600 dark:text-amber-300" aria-label="Trùng giờ" />}
                         </span>
                       </button>
                     )

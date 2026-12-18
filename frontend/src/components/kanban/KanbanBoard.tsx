@@ -344,6 +344,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                   accentColor={col.accentColor}
                   onTaskClick={onTaskClick}
                   onQuickAdd={onQuickAdd}
+                  zoom={zoom}
                 />
               )
             })}
